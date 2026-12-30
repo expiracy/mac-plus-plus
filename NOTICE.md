@@ -18,14 +18,14 @@ when (30 December 2026).
 
 | File | From |
 |---|---|
-| `Sources/MacsShared/UI/Theme.swift` | `Sources/Vorssaint/UI/Theme.swift` |
-| `Sources/MacsShared/UI/MenuPanel/MenuPanelView.swift` | `Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift` |
-| `Sources/MacsShared/UI/Onboarding/OnboardingView.swift` | `Sources/Vorssaint/UI/Onboarding/OnboardingView.swift`, `Settings/SettingsView.swift` |
-| `Sources/MacsShared/UI/PermissionGuideCard.swift` | `Sources/Vorssaint/UI/PermissionGuideOverlay.swift` |
-| `Sources/MacsShared/UI/Settings/SettingsCard.swift` | `Sources/Vorssaint/UI/Settings/SettingsCard.swift` |
-| `Sources/MacsShared/UI/Settings/SettingsRouter.swift` | `Sources/Vorssaint/UI/Settings/FeatureVisibilitySupport.swift` |
-| `Sources/MacsShared/UI/Settings/SettingsSearchSupport.swift` | `Sources/Vorssaint/UI/Settings/SettingsSearchSupport.swift` |
-| `Sources/MacsShared/UI/Settings/SettingsView.swift` | `Sources/Vorssaint/UI/Settings/SettingsView.swift`, `SettingsSidebarSupport.swift` |
-| `Sources/MacsShared/UI/Settings/SettingsWindow.swift` | `Sources/Vorssaint/App/AppDelegate.swift` |
+| `Sources/MacPlusPlus/UI/Theme.swift` | `Sources/Vorssaint/UI/Theme.swift` |
+| `Sources/MacPlusPlus/UI/MenuPanel/MenuPanelView.swift` | `Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift` |
+| `Sources/MacPlusPlus/UI/Onboarding/OnboardingView.swift` | `Sources/Vorssaint/UI/Onboarding/OnboardingView.swift`, `Settings/SettingsView.swift` |
+| `Sources/MacPlusPlus/UI/PermissionGuideCard.swift` | `Sources/Vorssaint/UI/PermissionGuideOverlay.swift` |
+| `Sources/MacPlusPlus/UI/Settings/SettingsCard.swift` | `Sources/Vorssaint/UI/Settings/SettingsCard.swift` |
+| `Sources/MacPlusPlus/UI/Settings/SettingsRouter.swift` | `Sources/Vorssaint/UI/Settings/FeatureVisibilitySupport.swift` |
+| `Sources/MacPlusPlus/UI/Settings/SettingsSearchSupport.swift` | `Sources/Vorssaint/UI/Settings/SettingsSearchSupport.swift` |
+| `Sources/MacPlusPlus/UI/Settings/SettingsView.swift` | `Sources/Vorssaint/UI/Settings/SettingsView.swift`, `SettingsSidebarSupport.swift` |
+| `Sources/MacPlusPlus/UI/Settings/SettingsWindow.swift` | `Sources/Vorssaint/App/AppDelegate.swift` |
 
 Section 13 of each license allows them to be combined with the rest of mac++ in one work.
