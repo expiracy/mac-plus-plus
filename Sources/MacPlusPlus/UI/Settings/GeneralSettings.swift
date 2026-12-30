@@ -8,7 +8,7 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// General: what belongs to mac++ as a whole and covers both tools.
+/// General: what belongs to mac++ as a whole and covers every tool.
 struct GeneralSettings: View {
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var panel = MenuPanelFocus.shared
@@ -18,7 +18,7 @@ struct GeneralSettings: View {
         SettingsPageLayout("General") {
             SettingsCard(title: "Permissions") {
                 SettingsRow(symbol: "hand.raised", title: "Accessibility",
-                            caption: "Moving windows and seeing keys both need it. One grant covers both tools.") {
+                            caption: "Moving windows and seeing keys both need it. One grant covers both.") {
                     if permissions.accessibilityIsPartial {
                         Button("Choose Apps") { permissions.openAccessibilitySettings() }
                             .help("Some apps are left out in System Settings")
@@ -30,7 +30,7 @@ struct GeneralSettings: View {
                 }
             }
             SettingsCard(title: "Menu bar") {
-                LaunchAtLoginRow(caption: "Both tools are ready whenever you are.")
+                LaunchAtLoginRow(caption: "Your tools are ready whenever you are.")
                 SettingsChoiceRow(symbol: "textformat.size", title: "Menu size", selection: $panel.size) {
                     ForEach(MenuSize.allCases, id: \.self) { Text($0.title).tag($0) }
                 }

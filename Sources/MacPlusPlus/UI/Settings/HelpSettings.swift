@@ -20,6 +20,7 @@ struct HelpSettings: View {
         case nil: AppHelp.content
         case .windows: MacsPaneHelp.content { MacsPaneService.shared.revealConfigFile() }
         case .actions: MacsBoredHelp.content { MacsBoredService.shared.revealConfigFile() }
+        case .network: NetworkLimiterHelp.content
         }
     }
 

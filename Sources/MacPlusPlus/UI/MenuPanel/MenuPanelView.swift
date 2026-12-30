@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Vorssaint
 // Modified for mac++ by James Gray, 2026-12-30: the panel, its chrome and its rows' look are kept
 // (header, section tabs, back header, footer, row metrics, separator, highlight, shortcut hint, button
-// face and the row that needs attention); the tabs are mac++'s tools, with their pages opening over
-// them; wider, and drawn at the size chosen in Settings. Every section and feature is removed.
+// face, fold titles, choice chips, overlay scroller and the row that needs attention); the tabs are
+// mac++'s tools, with their pages opening over them; wider, and drawn at the size chosen in Settings.
+// Every section and feature is removed.
 
 import SwiftUI
 
@@ -48,6 +49,10 @@ private struct MenuPanelContent: View {
         /// The back header and the page's bar, with their padding.
         static let header: CGFloat = 36
         static let bar: CGFloat = 60
+        /// All of the panel but the tool's page: the mark, the tabs, the footer and the space between.
+        static let chrome: CGFloat = 162
+        /// The row that asks for Accessibility, and the space over it.
+        static let attention: CGFloat = 58
     }
 
     /// The tallest the panel draws: the visible height of the screen the menu bar icon is on, less a
@@ -67,6 +72,7 @@ private struct MenuPanelContent: View {
                 ScrollView {
                     top.subpage.content
                         .environment(\.closePage) { focus.back() }
+                        .overlayScroller()
                         .environment(\.stepAway) { work in
                             if let delegate = appDelegate() { delegate.withPanelSteppedAside(work) } else { work() }
                         }
@@ -85,7 +91,7 @@ private struct MenuPanelContent: View {
                 VStack(spacing: Metric.edge) {
                     MenuPanelHeader()
                     PanelSectionNavigation(tabs: focus.tabs, selected: focus.selected) { focus.select($0) }
-                    if !permissions.accessibility, !focus.picture {
+                    if needsAccessibility {
                         PanelAttentionRow(title: "mac++ needs Accessibility", caption: nil, buttonTitle: "Grant") {
                             appDelegate()?.closePopover()
                             permissions.requestAccessibility()
@@ -93,7 +99,8 @@ private struct MenuPanelContent: View {
                     }
                 }
                 .padding([.horizontal, .top], Metric.edge)
-                MenuPageView(model: focus.current.model)
+                MenuPageView(model: focus.current.model,
+                             maxHeight: maxHeight - Metric.chrome - (needsAccessibility ? Metric.attention : 0))
                     .environment(\.openHelp) { focus.open(MenuPanelPage.help) }
                     .id(focus.selected)
                     // Over the footer, so a row's choices bubble that runs past the page isn't drawn under it.
@@ -103,6 +110,8 @@ private struct MenuPanelContent: View {
         }
         .frame(width: Metric.width)
     }
+
+    private var needsAccessibility: Bool { !permissions.accessibility && !focus.picture }
 
     /// The page back goes to.
     private var previousTitle: String {
@@ -115,7 +124,7 @@ private struct MenuPanelContent: View {
             PanelFooterButton(title: "Settings", systemImage: "gearshape", help: "mac++ settings (⌘,)") {
                 if !focus.picture { appDelegate()?.openSettingsWindow() }
             }
-            PanelFooterButton(title: "Quit", systemImage: "power", help: "Quit mac++ and both tools (⌘Q)") {
+            PanelFooterButton(title: "Quit", systemImage: "power", help: "Quit mac++ (⌘Q)") {
                 if !focus.picture { NSApp.terminate(nil) }
             }
         }
@@ -300,6 +309,65 @@ struct PanelRowIcon: View {
     }
 }
 
+/// A section's title that folds it: a chevron before the name in small capitals; click it to fold the
+/// section to its title or open it again.
+struct FoldTitle: View {
+    let title: String
+    let folded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button { withAnimation(.easeOut(duration: 0.15)) { toggle() } } label: {
+            HStack(spacing: 6) {
+                FoldChevron(folded: folded)
+                Text(title.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .tracking(0.5)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(folded ? "Show \(title)" : "Hide \(title)")
+        .accessibilityLabel(title)
+        .accessibilityValue(folded ? "Collapsed" : "Expanded")
+    }
+}
+
+/// The chevron before something that folds: right while folded, down while open.
+struct FoldChevron: View {
+    let folded: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 8.5, weight: .bold))
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(folded ? 0 : 90))
+    }
+}
+
+/// One of a few choices, side by side: a capsule, in the accent when it is the one chosen.
+struct PanelChipStyle: ButtonStyle {
+    var isSelected = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 11, weight: .medium))
+            .monospacedDigit()
+            .lineLimit(1)
+            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 22)
+            .frame(maxWidth: .infinity)
+            .background(Capsule().fill(isSelected
+                ? Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1)
+                : Color.primary.opacity(configuration.isPressed ? 0.16 : 0.07)))
+            .contentShape(Capsule())
+    }
+}
+
 /// Something that needs fixing before it works: its row in orange, with the one button that fixes it.
 struct PanelAttentionRow: View {
     let title: String
@@ -336,7 +404,31 @@ struct PanelAttentionRow: View {
     }
 }
 
+/// Keeps the scroll view it is in on an overlay scroller, so it never reserves a legacy gutter on the
+/// right (which, when the system is set to always show scroll bars, would push the fixed-width panel
+/// content off-center).
+private struct OverlayScroller: NSViewRepresentable {
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+        }
+
+        func apply() {
+            enclosingScrollView?.scrollerStyle = .overlay
+            enclosingScrollView?.autohidesScrollers = true
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ probe: Probe, context: Context) { probe.apply() }
+}
+
 extension View {
+    /// On what a scroll view of the panel holds: scrolls under an overlay scroller, whatever the system's
+    /// own setting.
+    func overlayScroller() -> some View { background(OverlayScroller()) }
+
     /// The hairline over every row of a card but the first.
     func panelRowSeparator(first: Bool, leading: CGFloat = PanelRowMetrics.separatorInset) -> some View {
         overlay(alignment: .top) {

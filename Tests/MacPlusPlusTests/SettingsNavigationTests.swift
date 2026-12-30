@@ -54,7 +54,7 @@ import Testing
     }
 
     @Test func everyPageIsInTheSidebarOnce() {
-        #expect(SettingsDirectory.items.map(\.page) == [.general, .windows, .actions, .help, .about])
+        #expect(SettingsDirectory.items.map(\.page) == [.general, .windows, .actions, .network, .help, .about])
         #expect(Set(SettingsDirectory.items.map(\.page)) == Set(SettingsPage.allCases))
     }
 

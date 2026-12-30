@@ -1,6 +1,6 @@
 # MacsPane
 
-MacsPane is one of the two pages of [mac++](../README.md)'s menu-bar dropdown. Installing, building and
+MacsPane is one of the pages of [mac++](../README.md)'s menu-bar dropdown. Installing, building and
 releasing are in the README; this page is what MacsPane does.
 
 Drag a window to the notch, hold it there, and drop it into a layout.
@@ -45,7 +45,7 @@ MacsPane's lessons are part of mac++'s onboarding, after mac++'s own Accessibili
 permission MacsPane needs, to move other apps' windows). You see the drag at work, practise it on sample
 windows, pick the layouts the notch offers, and switch on any suggested shortcuts (⌃⌥← and ⌃⌥→ for the
 halves, ⌃⌥↩ to fill, ⌃⌥C to centre), trying them on the samples first. MacsPane's Help, the ?
-beside its name at the top of its page, explains each part and can play the lessons again.
+across from its name at the top of its page, explains each part and can play the lessons again.
 
 ## The settings file
 

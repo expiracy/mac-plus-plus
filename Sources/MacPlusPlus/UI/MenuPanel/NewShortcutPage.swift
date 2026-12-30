@@ -145,12 +145,11 @@ struct NewShortcutView: View {
         let config = model.app.config
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                SectionLabel("Keys").padding(.horizontal, 4)
+                SectionLabel("Keys")
                 KeysField(model: model).panelCard(padded: false)
                 if let keysNote {
                     Text(keysNote).font(.system(size: 10)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -163,7 +162,6 @@ struct NewShortcutView: View {
                     }
                     .pickerStyle(.segmented).controlSize(.small).labelsHidden().fixedSize()
                 }
-                .padding(.horizontal, 4)
                 if config.windows.layoutCatalog.isEmpty && config.presets.isEmpty {
                     PanelEmptyNote("No layouts or presets yet.")
                 } else if model.showsPresets {

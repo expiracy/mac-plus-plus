@@ -31,7 +31,7 @@ struct SectionLabel: View {
     }
 }
 
-/// The ? beside a name that opens its Help: quiet until the pointer is on it.
+/// The ? across from a name that opens its Help: quiet until the pointer is on it.
 struct HelpButton: View {
     let subject: String
     let action: () -> Void
@@ -45,9 +45,10 @@ struct HelpButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "questionmark.circle")
-                .font(.system(size: 13, weight: .regular))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(hovering ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
-                .contentShape(Circle())
+                .frame(width: 22, height: 18)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

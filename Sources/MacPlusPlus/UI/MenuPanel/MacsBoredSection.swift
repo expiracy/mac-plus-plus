@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// MacsBored's page of mac++'s dropdown, Actions, drawn by the same view as MacsPane's: beside its
-/// name, the switch for all of it; under its name, what it is doing; then one list of your actions,
+/// MacsBored's page of mac++'s dropdown, Actions, drawn by the same view as MacsPane's: what it
+/// is doing beside the switch for all of it; then one list of your actions,
 /// each row with what it's called, what starts it, a pencil, a bin and its switch, and + Add on the
 /// list's title for a new one. Passthrough apps are actions too ("An app is in front"). Accessibility
 /// and Open at login belong to the whole app (the dropdown's banner and Settings).
@@ -39,7 +39,7 @@ enum MacsBoredMenu {
     static func editor(_ draft: EntryDraft, _ model: MacsBoredService) -> MenuPanelSubpage {
         let state = EntryEditorState(draft: draft)
         return MenuPanelSubpage(
-            title: state.isNew ? "New Action" : draft.name,
+            title: state.isNew ? "New Action" : "Edit Action",
             content: AnyView(EntryEditor(state: state, model: model)),
             ownsKeys: { [weak model] in MainActor.assumeIsolated { model?.isRecording ?? false } },
             bar: AnyView(EntryEditorBar(state: state,
@@ -52,7 +52,7 @@ enum MacsBoredMenu {
     static func pack(_ name: String, _ model: MacsBoredService) -> MenuPanelSubpage {
         let page = PackPageState(name: name)
         return MenuPanelSubpage(
-            title: name,
+            title: "Edit Pack",
             content: AnyView(PackEditor(model: model, page: page)),
             bar: AnyView(PackEditorBar(onDelete: { [weak model] in model?.deletePack(page.name) })))
     }
@@ -74,7 +74,7 @@ enum MacsBoredMenu {
 
     /// How many actions are on, after what passthrough is doing when it's doing something.
     private static func statusLine(_ model: MacsBoredService) -> String {
-        if !model.config.isEnabled { return "Off · macOS keeps all its keys" }
+        if !model.config.isEnabled { return "macOS keeps all its keys" }
         // What can run: an action in a pack that's off isn't on.
         let on = model.config.runningTriggers.filter(\.isEnabled).count + model.config.runningProfiles.filter(\.isEnabled).count
         let count = on == 0 ? "No actions on" : on == 1 ? "1 action on" : "\(on) actions on"
@@ -127,9 +127,8 @@ enum MacsBoredMenu {
                 model?.startNewPack()
             },
         ])
-        var group = MenuGroup(title: "Actions", rows: packs + loose, add: add,
-                              empty: "None yet. Add one: when something happens, do a few things.",
-                              visibleRows: 6.5)
+        var group = MenuGroup(title: "Your actions", rows: packs + loose, add: add,
+                              empty: "None yet. Add one: when something happens, do a few things.")
         group.dropOut = { [weak model] in model?.move(dragged: $0, toPack: nil) }
         return group
     }

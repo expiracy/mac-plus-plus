@@ -1,16 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// A tool's page of the dropdown, drawn the same for every tool: the tool's symbol and name with what
-/// it is doing, its Help and its main switch; then rounded cards of rows, each under a title that folds
-/// it: what is happening now with its one button, any warning with its fix, the titled lists, and the
-/// general switches. Rows lead with a tinted symbol, an app's icon or a drawing of the tool's own. A long
-/// list scrolls inside its card, and a row of a list that can be reordered is dragged by its picture:
-/// the other rows slide aside (VoiceOver finds Move up and Move down among the row's actions). A row
-/// ends with its keys, its pencil and bin, then its switch. The dropdown around it adds the switcher,
-/// the bubble and the footer shared by every page.
+/// A tool's page of the dropdown, drawn the same for every tool: the page's name with its Help at the
+/// end; under it one card that starts with what the tool is doing and its main switch, then its
+/// choices; any warning with its fix; then the lists, each under a title that folds it. All of it
+/// scrolls together, once it is taller than the screen leaves room for. A row of a list that can be
+/// reordered is dragged by its picture: the other rows slide aside (VoiceOver finds Move up and Move
+/// down among the row's actions). A row ends with its keys, its pencil and bin, then its switch. The
+/// dropdown around it adds the switcher, the bubble and the footer shared by every page.
 struct MenuPageView: View {
     @ObservedObject var model: MenuPageModel
+    /// The tallest the page draws before it scrolls.
+    let maxHeight: CGFloat
     @Environment(\.openHelp) private var openHelp
     /// The pack card a dragged row is over: outlined, as where it would go.
     @State private var dropTarget: String?
@@ -19,11 +20,10 @@ struct MenuPageView: View {
     @State private var hoveredEdit: String?
     @State private var hoveredAdd: String?
     @State private var drag: RowDrag?
-    /// The scrolling lists scrolled to their foot, by group: they no longer fade out at the bottom.
-    @State private var atFoot: Set<String> = []
 
-    init(model: MenuPageModel) {
+    init(model: MenuPageModel, maxHeight: CGFloat = .infinity) {
         self.model = model
+        self.maxHeight = maxHeight
     }
 
     /// The row being dragged by its picture: which list, where it started, and how far the pointer has gone.
@@ -41,8 +41,6 @@ struct MenuPageView: View {
         static let rowCorner: CGFloat = CardStyle.rowCorner
         static let corner: CGFloat = CardStyle.corner
         static let tile: CGFloat = 24
-        /// A list taller than this many rows scrolls; the half row peeking out says there is more.
-        static let visibleRows: CGFloat = 3.5
         /// Where a row's choices bubble puts its nub: over the row's icon, which sits 10 pt in from the
         /// row and the bubble 4 pt.
         static let submenuNubX: CGFloat = 10 + tile / 2 + 1 - 4
@@ -51,22 +49,35 @@ struct MenuPageView: View {
 
     var body: some View {
         let content = model.content
-        VStack(alignment: .leading, spacing: 12) {
-            header(content)
-            if !content.live.isEmpty || model.brand.emptyLive != nil { liveCard(content.live) }
-            ForEach(content.warnings) { warningCard($0) }
-            ForEach(content.groups) { groupCard($0) }
-            // Set once and left: under the lists, which are what the page is opened for.
-            if !content.toggles.isEmpty {
-                section(model.brand.togglesTitle, count: content.toggles.count, tally: tally(content.toggles)) {
-                    rows(content.toggles)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        pageTitle
+                        mainCard(content)
+                    }
+                    if !content.live.isEmpty || model.brand.emptyLive != nil { liveCard(content.live) }
+                    ForEach(content.warnings) { warningCard($0) }
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(content.groups) { groupCard($0) }
+                    }
                 }
+                .padding(.horizontal, Metric.edge)
+                .overlayScroller()
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: maxHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            // A row just added to be named may be out of view: bring it in.
+            .onChange(of: content.renaming, initial: true) { _, id in
+                guard let id else { return }
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id) }
             }
         }
-        .padding(Metric.edge)
         .overlayPreferenceValue(SubmenuAnchorKey.self) { anchors in
             submenuLayer(anchors)
         }
+        .padding(.vertical, Metric.edge)
     }
 
     // MARK: - A row's choices
@@ -165,38 +176,59 @@ struct MenuPageView: View {
 
     // MARK: - Bands
 
-    /// The tool's card under the tabs: its icon (in the accent while it is on), what it is for
-    /// ("Windows") with its Help and, under that, what it is doing (or Off); then its main switch.
-    private func header(_ content: MenuPageContent) -> some View {
-        let primary = content.primary
-        let isOn: Bool? = {
-            if let primary, case let .toggle(isOn, _, _) = primary.kind { return isOn }
-            return nil
-        }()
-        let name = model.brand.feature ?? model.brand.name
-        let line = isOn == false ? "Off" : content.liveFact ?? primary?.title
-        return HStack(spacing: PanelRowMetrics.iconSpacing) {
-            PanelRowIcon(model.brand.symbol, tint: isOn == false ? .secondary : .accentColor)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(name).font(.system(size: 12, weight: .semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    if let openHelp { HelpButton(subject: model.brand.name, action: openHelp) }
+    /// What the page is for ("Windows"), over its card, with the tool's Help at the end.
+    private var pageTitle: some View {
+        HStack(spacing: 6) {
+            SectionLabel(pageName)
+            Spacer(minLength: 0)
+            if let openHelp { HelpButton(subject: model.brand.name, action: openHelp) }
+        }
+    }
+
+    private var pageName: String { model.brand.feature ?? model.brand.name }
+
+    /// The card under the page's name: what the tool is doing and its main switch, then its choices.
+    /// The name is over the card, so the first line is only the status.
+    private func mainCard(_ content: MenuPageContent) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let primary = content.primary, let isOn = primary.switchedOn {
+                HStack {
+                    Text(content.liveFact ?? primary.title)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Toggle(pageName, isOn: Binding(get: { isOn }, set: { _ in model.run(primary) }))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                        .help(isOn ? "Turn \(pageName) off" : "Turn \(pageName) on")
                 }
-                if let line, line != model.brand.name {
-                    Text(line).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                }
+                .padding(10)
             }
-            Spacer(minLength: 4)
-            if let primary, let isOn {
-                Toggle(name, isOn: Binding(get: { isOn }, set: { _ in model.run(primary) }))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .labelsHidden()
-                    .help(isOn ? "Turn \(name) off" : "Turn \(name) on")
+            ForEach(content.toggles) { entry in
+                if case let .choice(options, selected) = entry.kind {
+                    choiceChips(entry, options: options, selected: selected)
+                } else {
+                    Divider().padding(.horizontal, PanelRowMetrics.horizontalInset)
+                    row(entry).background(PanelRowHighlight(isVisible: hoveredRow == entry.id))
+                }
             }
         }
-        .panelCard()
+        .panelCard(padded: false)
+    }
+
+    /// A choice in the main card: its options side by side as chips, the chosen one in the accent.
+    private func choiceChips(_ entry: MenuEntry, options: [String], selected: Int) -> some View {
+        HStack(spacing: 4) {
+            ForEach(options.indices, id: \.self) { index in
+                Button(options[index]) { model.pick(entry, index: index) }
+                    .buttonStyle(PanelChipStyle(isSelected: index == selected))
+                    .accessibilityAddTraits(index == selected ? .isSelected : [])
+            }
+        }
+        .padding([.horizontal, .bottom], 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(entry.title)
     }
 
     /// What a section's title counts: how many of its switches are on, out of how many ("4/7"), or
@@ -255,46 +287,12 @@ struct MenuPageView: View {
         return PanelAttentionRow(title: entry.title, caption: nil, buttonTitle: button) { model.run(entry) }
     }
 
-    /// A titled list: its rows in a card (scrolling inside it once there are more than fit), or its
-    /// empty line, then the commands that always show at the card's foot.
+    /// A titled list: its rows in a card, or its empty line, then the commands that always show at the
+    /// card's foot.
     private func groupCard(_ group: MenuGroup) -> some View {
         section(group.title, count: group.rows.count, tally: tally(group.rows), add: group.add) {
             if group.rows.isEmpty, let empty = group.empty {
                 PanelEmptyNote(empty)
-            } else if lines(group.rows) > group.visibleRows ?? Metric.visibleRows {
-                ScrollViewReader { proxy in
-                    let fades = !atFoot.contains(group.id)
-                    let height = (group.visibleRows ?? Metric.visibleRows) * Metric.row
-                    let space = "list-" + group.id
-                    ScrollView {
-                        rows(group.rows, in: group)
-                            // Where the list ends inside its frame: at or above the frame's foot, it's
-                            // scrolled to the bottom.
-                            .background(GeometryReader { geometry in
-                                let end = geometry.frame(in: .named(space)).maxY
-                                Color.clear.onChange(of: end <= height + 2, initial: true) { _, at in
-                                    if at { atFoot.insert(group.id) } else { atFoot.remove(group.id) }
-                                }
-                            })
-                    }
-                        .coordinateSpace(name: space)
-                        .frame(height: height)
-                        // The half row at the foot fades out, so it reads as more to scroll to; at the
-                        // foot of the list, the last row shows in full.
-                        .mask {
-                            VStack(spacing: 0) {
-                                Color.black
-                                LinearGradient(colors: [.black, .black.opacity(fades ? 0.15 : 1)], startPoint: .top, endPoint: .bottom)
-                                    .frame(height: 20)
-                            }
-                        }
-
-                        // A row just added to be named is at the foot of the list: bring it into view.
-                        .onChange(of: model.content.renaming, initial: true) { _, id in
-                            guard let id, group.rows.contains(where: { $0.id == id }) else { return }
-                            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .bottom) }
-                        }
-                }
             } else {
                 rows(group.rows, in: group)
             }
@@ -380,14 +378,6 @@ struct MenuPageView: View {
         withAnimation(.easeOut(duration: 0.15)) { model.toggleCollapsed(entry.id, isEmpty: false) }
     }
 
-    /// How many rows' height a list's entries take, an open pack counting its line and its rows.
-    private func lines(_ entries: [MenuEntry]) -> CGFloat {
-        CGFloat(entries.reduce(0) { total, entry in
-            guard let pack = entry.pack else { return total + 1 }
-            return total + 1 + (model.isFolded(entry.id, isEmpty: false) ? 0 : max(pack.rows.count, 1))
-        })
-    }
-
     /// A pack: a card holding its rows, under a line with its chevron, picture, name and what it works
     /// in, how many of its rows are on, its pencil and bin, and its switch. A click on the line folds it
     /// to that line, as a section's title does. Switched off, its rows fade: none of them runs.
@@ -398,14 +388,14 @@ struct MenuPageView: View {
         return VStack(spacing: Metric.gap) {
             HStack(spacing: 8) {
                 if renaming(entry) {
-                    chevron(folded: folded)
+                    FoldChevron(folded: folded)
                     icon(entry, tint: .accentColor)
                     MenuNameField(model: model, title: entry.title)
                 } else {
                     // The chevron, picture and name fold it, as a section's title does.
                     Button { foldPack(entry) } label: {
                         HStack(spacing: 8) {
-                            chevron(folded: folded)
+                            FoldChevron(folded: folded)
                             icon(entry, tint: .accentColor)
                             Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                             if let detail = pack.detail {
@@ -727,19 +717,17 @@ struct MenuPageView: View {
     private func section<Rows: View>(_ title: String, count: Int, tally: String?, add: MenuEntry? = nil,
                                      @ViewBuilder rows: () -> Rows) -> some View {
         let folded = model.isFolded(title, isEmpty: count == 0)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                sectionTitleButton(title, count: count, folded: folded)
-                Spacer(minLength: 6)
+                FoldTitle(title: title, folded: folded) { model.toggleCollapsed(title, isEmpty: count == 0) }
                 if let tally {
                     Text(tally)
                         .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(tally.hasPrefix("0") ? Color.secondary : Color.accentColor)
                         .accessibilityLabel(tally.contains("/") ? "\(tally.replacingOccurrences(of: "/", with: " of ")) on" : "\(tally) items")
                 }
                 if let add { addButton(add, section: title, count: count, folded: folded) }
             }
-            .padding(.horizontal, 4)
             if !folded { card(rows) }
         }
     }
@@ -763,28 +751,6 @@ struct MenuPageView: View {
         .accessibilityLabel(add.title)
         if add.submenu.isEmpty { button }
         else { button.anchorPreference(key: SubmenuAnchorKey.self, value: .bounds) { [add.id: $0] } }
-    }
-
-    private func chevron(folded: Bool) -> some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 8.5, weight: .bold))
-            .foregroundStyle(.secondary)
-            .rotationEffect(.degrees(folded ? 0 : 90))
-            .frame(width: 12)
-    }
-
-    private func sectionTitleButton(_ title: String, count: Int, folded: Bool) -> some View {
-        Button { model.toggleCollapsed(title, isEmpty: count == 0) } label: {
-            HStack(spacing: 6) {
-                chevron(folded: folded)
-                SectionLabel(title)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(folded ? "Show \(title)" : "Hide \(title)")
-        .accessibilityLabel(title)
-        .accessibilityValue(folded ? "Collapsed" : "Expanded")
     }
 
     /// A section's cards: its rows, then its commands.

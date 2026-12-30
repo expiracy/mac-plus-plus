@@ -35,37 +35,35 @@ struct PackEditor: View {
         .padding(12)
     }
 
-    /// A card, as the action editor's: the pack's mark, its name with a pencil, what it holds under
-    /// that, and its switch.
+    /// As the action editor's: its name with a pencil, then a card with what it holds and its switch.
     private func header(_ pack: ActionPack) -> some View {
-        HStack(spacing: PanelRowMetrics.iconSpacing) {
-            PanelRowIcon("shippingbox", tint: pack.isEnabled ? .accentColor : .secondary)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 3) {
-                    TextField("Name", text: Binding(get: { typed ?? name }, set: { typed = $0; refused = false }))
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12, weight: .semibold))
-                        .focused($naming)
-                        .onSubmit(commitName)
-                        .fixedSize()
-                    Button { naming = true } label: {
-                        Image(systemName: "pencil").font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(naming ? Color.accentColor : Color.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Rename")
-                    .accessibilityLabel("Rename")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 3) {
+                TextField("Name", text: Binding(get: { typed ?? name }, set: { typed = $0; refused = false }))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .focused($naming)
+                    .onSubmit(commitName)
+                    .fixedSize()
+                Button { naming = true } label: {
+                    Image(systemName: "pencil").font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(naming ? Color.accentColor : Color.secondary)
                 }
-                Text(refused ? "Another pack has that name. Choose another." : sentence(pack))
-                    .font(.system(size: 10)).foregroundStyle(refused ? Color.orange : Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .buttonStyle(.plain)
+                .help("Rename")
+                .accessibilityLabel("Rename")
             }
-            Spacer(minLength: 4)
-            Toggle(name, isOn: Binding(get: { pack.isEnabled }, set: { _ in model.togglePack(name) }))
-                .toggleStyle(.switch).controlSize(.small).labelsHidden()
-                .help(pack.isEnabled ? "Turn \(name) off" : "Turn \(name) on")
+            HStack {
+                Text(refused ? "Another pack has that name. Choose another." : sentence(pack))
+                    .font(.system(size: 11)).foregroundStyle(refused ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Toggle(name, isOn: Binding(get: { pack.isEnabled }, set: { _ in model.togglePack(name) }))
+                    .toggleStyle(.switch).labelsHidden()
+                    .help(pack.isEnabled ? "Turn \(name) off" : "Turn \(name) on")
+            }
+            .panelCard()
         }
-        .panelCard()
         .onChange(of: naming) { _, now in if !now { commitName() } }
     }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
-// Modified for mac++ by James Gray, 2026-12-30: a binding for each of mac++'s two tools; installing,
+// Modified for mac++ by James Gray, 2026-12-30: a binding for each of mac++'s tools; installing,
 // uninstalling and presets removed.
 
 import AppKit
@@ -20,6 +20,8 @@ final class FeatureRuntime {
     private static let bindings: [AppFeature: @MainActor () -> Void] = [
         .windows: { MacsPaneService.shared.syncWithPreferences() },
         .actions: { MacsBoredService.shared.syncWithPreferences() },
+        // Its helper does the limiting by itself; the app only reads how it's getting on.
+        .network: { NetworkLimiterService.shared.refresh() },
     ]
 
     func syncAtLaunch() { sync(AppFeature.allCases) }

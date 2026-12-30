@@ -1,16 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// mac++: one menu-bar app holding MacsPane (windows) and MacsBored (keys), each a tab of one panel. One
-/// boot path, shared by `swift run mac-plus-plus` and the bundled app; the app itself is `AppDelegate`.
+/// mac++: one menu-bar app holding MacsPane (windows), MacsBored (keys) and Network Limiter, each a tab of one
+/// panel. One boot path, shared by `swift run mac-plus-plus` and the bundled app; the app itself is `AppDelegate`.
 ///
 ///   macspane path | check [file] | schema    MacsPane's settings file, for scripts and agents.
 ///   macsbored path | check [file] | schema   MacsBored's settings file, for scripts and agents.
 ///   --smoke-test             Boot, then quit after ~1.5 s: a launch check.
-///   --open-menu [macspane|macsbored]   Open the panel once launched, on that tab.
-///   --open-onboarding [macspane|macsbored]   Open onboarding, at that tool's lessons.
-///   --open-settings [page]   Open Settings, on that page (general, macspane, macsbored, help, about).
-///   --open-help [macspane|macsbored]   Open the panel on that tool's Help, or Settings on mac++'s.
+///   --open-menu [macspane|macsbored|network-limiter]   Open the panel once launched, on that tab.
+///   --open-onboarding [macspane|macsbored|network-limiter]   Open onboarding, at that tool's lessons.
+///   --open-settings [page]   Open Settings, on that page (general, macspane, macsbored,
+///                            network-limiter, help, about).
+///   --open-help [macspane|macsbored|network-limiter]   Open the panel on that tool's Help, or Settings on mac++'s.
 ///   --open-new-shortcut      Open the panel on MacsPane's New Shortcut page.
 ///   --open-editor macspane | action [keys|mouseButton|appOpens|appInFront|typed|time]   Open MacsPane's
 ///                            box editor, or the panel on a new action (with that trigger chosen).
@@ -20,6 +21,7 @@ import SwiftUI
 ///   --snapshot-macspane, --snapshot-notch-open   MacsPane's developer renders.
 enum MacPlusPlusApp {
     static func run(arguments: [String] = CommandLine.arguments) {
+        NetworkLimiterHelper.runIfRequested(arguments)
         if let outcome = configCommand(arguments) {
             FileHandle.standardOutput.write(Data((outcome.output + "\n").utf8))
             exit(outcome.status)

@@ -21,7 +21,7 @@ struct MenuPanelSubpage {
 
 /// A page opened over a tool's page (its Help, an editor), in the stack of pages over it.
 struct MenuPanelPage: Identifiable {
-    /// The name of every tool's Help page (the ? beside its name on its page).
+    /// The name of every tool's Help page (the ? across from its name on its page).
     static let help = "help"
 
     let id = UUID()
@@ -83,7 +83,7 @@ final class MenuPanelFocus: ObservableObject {
 
     init(picture: Bool = false) {
         self.picture = picture
-        tabs = [MacsPaneMenu.makeTab(), MacsBoredMenu.makeTab()]
+        tabs = [MacsPaneMenu.makeTab(), MacsBoredMenu.makeTab(), NetworkLimiterMenu.makeTab()]
         let remembered = UserDefaults.standard.string(forKey: DefaultsKey.menuTab)
         selected = tabs.firstIndex { $0.feature.tool == remembered } ?? 0
         guard !picture else { return }
@@ -154,8 +154,8 @@ final class MenuPanelFocus: ObservableObject {
         if let top = stack.last { top.subpage.refresh() } else { current.refresh() }
     }
 
-    /// The panel's keys: esc goes back a page (on a tool's page it is left to close the panel), ⌘1 and
-    /// ⌘2 switch tools, ⌘, opens Settings and ⌘Q quits.
+    /// The panel's keys: esc goes back a page (on a tool's page it is left to close the panel), ⌘1 to
+    /// ⌘3 switch tools, ⌘, opens Settings and ⌘Q quits.
     func keyDown(_ event: NSEvent) -> KeyOutcome {
         if let page = stack.last?.subpage {
             if page.ownsKeys() { return .ignored }

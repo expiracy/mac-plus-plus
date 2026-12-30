@@ -9,7 +9,7 @@ import Foundation
 
 /// The Settings pages. A page's raw value names it in `--open-settings`.
 enum SettingsPage: String, CaseIterable, Hashable {
-    case general, windows = "macspane", actions = "macsbored", help, about
+    case general, windows = "macspane", actions = "macsbored", network = "network-limiter", help, about
 }
 
 /// Selects a Settings page, and remembers the ones visited for Back and Forward.

@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// MacsPane's page of mac++'s dropdown. The switch beside the name is snapping itself; then your
+/// MacsPane's page of mac++'s dropdown. The switch at the top is snapping itself; then your
 /// presets (click to apply, pencil to edit, trash to delete), every layout with its switch for the
-/// notch picker, and every shortcut in one list. Long lists scroll in place, and the presets and
+/// notch picker, and every shortcut in one list. The presets and
 /// layouts can be dragged into the order you want by their pictures. Presets and layouts are made,
 /// changed and deleted in the box editor. How long to hold a window on the notch is MacsPane's page of
 /// mac++'s Settings; Accessibility and Open at login belong to the whole app (the dropdown's banner
@@ -33,6 +33,8 @@ enum MacsPaneMenu {
             guard let model else { return }
             model.setSnapping(!model.config.snap.enabled)
         }
+        content.liveFact = model.config.snap.enabled ? "Drag a window to the top of the screen to snap it"
+            : "Windows stay where you drop them"
         if let issue = model.fileErrors.first {
             let line = issue.line.map { "config.json line \($0) has a mistake" } ?? "config.json has a mistake"
             var row = MenuEntry.warning(line, actionTitle: "Show") { [weak model] in model?.openConfigFile() }
