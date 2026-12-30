@@ -86,6 +86,7 @@ enum DevMacsPaneSnapshot {
                 lessons.current = step.rawValue
                 // Offscreen the window is never key; draw the controls as the front window shows them.
                 let root = OnboardingView(model: lessons).environment(\.controlActiveState, .key)
+                    .background(Color(nsColor: .windowBackgroundColor))
                 return ("setup-\(step)\(dark ? "-dark" : "")",
                         window(NSHostingView(rootView: root), size: OnboardingView.size, dark: dark))
             }
@@ -96,7 +97,8 @@ enum DevMacsPaneSnapshot {
         let practiceLessons = OnboardingModel(parts: [practice])
         practiceLessons.current = MacsPaneOnboarding.Step.drag.rawValue
         let practiceShot = ("setup-drag-open", window(NSHostingView(rootView: OnboardingView(model: practiceLessons)
-            .environment(\.controlActiveState, .key)), size: OnboardingView.size, dark: false))
+            .environment(\.controlActiveState, .key)
+            .background(Color(nsColor: .windowBackgroundColor))), size: OnboardingView.size, dark: false))
         let windows: [(String, NSWindow)] = setupShots + editorShots(model) + [
             ("menu-busy", menuWindow(page(busy), dark: false)),
             ("menu-busy-dark", menuWindow(page(busy), dark: true)),

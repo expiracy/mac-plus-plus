@@ -1,9 +1,9 @@
 # mac++
 
 Two menu-bar tools for macOS in one app, behind one icon. mac++ is an unofficial fork of
-[Vorssaint](https://github.com/vorssaint/vorssaint-utils): it keeps that app's menu-bar panel and Settings
-window and none of its features, and runs beside it as an app of its own. It is not affiliated with or
-endorsed by Vorssaint.
+[Vorssaint](https://github.com/vorssaint/vorssaint-utils): it keeps that app's menu-bar panel, Settings
+window and onboarding and none of its features, and runs beside it as an app of its own. It is not
+affiliated with or endorsed by Vorssaint.
 
 - **MacsPane** snaps windows: drag a window to the notch, hold it there, and drop it into a layout.
   Presets put a set of apps back where you like them. See [docs/MacsPane.md](docs/MacsPane.md).

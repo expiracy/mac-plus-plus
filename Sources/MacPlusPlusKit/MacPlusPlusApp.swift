@@ -257,7 +257,9 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
             let model = OnboardingModel(parts: parts)
             model.current = index
             shots.append((String(format: "onboarding-%02d", index + 1),
-                          OffscreenSnapshot.window(OnboardingView(model: model), size: OnboardingView.size, dark: false)))
+                          OffscreenSnapshot.window(OnboardingView(model: model)
+                              .background(Color(nsColor: .windowBackgroundColor)),
+                                                   size: OnboardingView.size, dark: false)))
         }
         for page in settings.sections().flatMap(\.items) {
             for dark in [false, true] {

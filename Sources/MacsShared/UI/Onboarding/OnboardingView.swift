@@ -36,7 +36,6 @@ public struct OnboardingView: View {
             navigationBar(count: steps.count)
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(Color(nsColor: .windowBackgroundColor))
         // The banner runs under the see-through title bar.
         .ignoresSafeArea()
     }

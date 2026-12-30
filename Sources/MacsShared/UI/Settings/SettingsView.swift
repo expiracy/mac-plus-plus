@@ -368,7 +368,7 @@ public struct AboutSettings: View {
             SettingsCard(title: "License") {
                 Text("Copyright © 2026 James Gray. mac++ is free software under the GNU Affero General Public License, version 3 or later: you may share and change it under the same terms. It comes with no warranty, to the extent the law allows.")
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Its panel and Settings window are modified from Vorssaint, copyright © 2026 Vorssaint, under the GNU General Public License, version 3 or later. mac++ is not affiliated with or endorsed by Vorssaint.")
+                Text("Its panel, Settings window and onboarding are modified from Vorssaint, copyright © 2026 Vorssaint, under the GNU General Public License, version 3 or later. mac++ is not affiliated with or endorsed by Vorssaint.")
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
                     document("mac++ License", bundled: "LICENSE", at: "LICENSE")
