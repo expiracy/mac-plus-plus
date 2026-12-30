@@ -1,6 +1,6 @@
 #!/bin/sh
 # Regenerate App/AppIcon.icns and App/AppIcon.icon from the logo's drawing code
-# (Sources/MacsShared/Branding/MacPlusPlusLogo.swift). Run after changing the logo; commit the results.
+# (Sources/MacPlusPlus/UI/Branding/MacPlusPlusLogo.swift). Run after changing the logo; commit the results.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$root/.build/icon"

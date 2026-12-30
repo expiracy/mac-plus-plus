@@ -1,6 +1,9 @@
 # mac++
 
-Two menu-bar tools for macOS in one app, behind one icon.
+Two menu-bar tools for macOS in one app, behind one icon. mac++ is an unofficial fork of
+[Vorssaint](https://github.com/vorssaint/vorssaint-utils): it keeps that app's menu-bar panel, Settings
+window and onboarding and none of its features, and runs beside it as an app of its own. It is not
+affiliated with or endorsed by Vorssaint.
 
 - **MacsPane** snaps windows: drag a window to the notch, hold it there, and drop it into a layout.
   Presets put a set of apps back where you like them. See [docs/MacsPane.md](docs/MacsPane.md).
@@ -9,35 +12,34 @@ Two menu-bar tools for macOS in one app, behind one icon.
   triggers everywhere else. See [docs/MacsBored.md](docs/MacsBored.md).
 
 mac++'s mark is an apple with "++" inside. Click it in the menu bar and the dropdown opens on the page
-you used last. The switcher along its top moves between MacsPane and MacsBored (⌘1 and ⌘2 do the
+you used last. The tabs along its top move between MacsPane and MacsBored (⌘1 and ⌘2 do the
 same). Each page is that tool's own menu, drawn the same way for both: its main switch, what it is doing
 now, and its lists, each with *+ Add* on its title to make a new one. Its other settings are in
 Settings, under its name. Click a section's title to fold it; each page
 remembers what is folded. The foot of the dropdown belongs to the
 whole app:
 
-- **Settings** (⌘,) opens mac++'s Settings.
-- **Quit mac++** (⌘Q) stops both tools; MacsBored gives macOS every shortcut back first.
+- **Settings** (⌘,) opens mac++'s Settings, in a window.
+- **Quit** (⌘Q) stops both tools; MacsBored gives macOS every shortcut back first.
 
-Settings is one page drawn as System Settings draws a pane: which mac++ this is (its version),
-Accessibility (one grant covers both tools), Open at login, and Size, which draws the whole menu
-Small, Default, Large or Larger. Under *Apps*, a row for each tool opens its own settings. Each
-tool's main switch stays on its page of the menu.
+Settings has a sidebar with a search field, and Back and Forward (⌘[ and ⌘]):
 
-Settings holds settings only. What explains them is Help: the ? beside a tool's name, at the top of its
-page, opens its Help (how it works, its keys, and its lessons again); the ? beside mac++ in Settings
-opens mac++'s (the menu, its keys, and the onboarding again).
+- **General**: Accessibility (one grant covers both tools), Open at login, and Menu size, which draws
+  the whole menu Small, Default, Large or Larger.
+- **Windows** and **Actions**: each tool's own settings. Its main switch stays on its page of the menu.
+- **Help**: how mac++ and each tool work, their keys, and the onboarding and lessons again. The ?
+  beside a tool's name, at the top of its page, opens its Help in the menu too.
+- **About**: which mac++ this is, and its licenses.
 
-Settings and Help open in the dropdown itself, over the tool's page, and scroll once they
-are taller than the screen allows. A navigation bar takes the switcher's place, with the page's title in the
-middle and a back button named for the page it goes back to (‹ MacsPane); it and `esc` go back one
-page. Only the onboarding, and each tool's editor, open windows of their own.
+A tool's Help and its editors open in the dropdown itself, over the tool's page, and scroll once they
+are taller than the screen allows. A back button and the page's title take the tabs' place; the button
+and `esc` go back one page. Settings, the onboarding and MacsPane's box editor open windows of their own.
 
 If mac++ doesn't have Accessibility yet, an orange line above every page says so, with a Grant button.
 The apple in the menu bar turns solid while MacsBored is handing macOS's shortcuts to the app in front.
 
 On a first run mac++ opens its onboarding: a welcome, the Accessibility grant, MacsPane's lessons,
-MacsBored's lessons, then where mac++ lives in the menu bar, with Open at login.
+MacsBored's lessons, then a last step that opens the menu for you, with Open at login.
 
 The two used to be separate apps. Their settings stay where they were
 (`~/Library/Application Support/MacsPane` and `~/Library/Application Support/MacsBored`), so mac++
@@ -72,7 +74,7 @@ Requires macOS 14 or later, on Apple silicon or Intel.
    Applications.
 2. Open mac++ from Applications. It has no Dock icon: it lives in the menu bar. On a first run its
    onboarding opens.
-3. On onboarding's Accessibility step, click **Grant Access** and switch mac++ on in System Settings ›
+3. On onboarding's Permissions step, click **Grant Access** and switch mac++ on in System Settings ›
    Privacy & Security › Accessibility.
 
 Test builds are not signed by Apple, so macOS blocks the first open: click **Done**, then open System
@@ -90,7 +92,7 @@ The package builds with the Command Line Tools; the signed `.app` uses Xcode and
 
 ```sh
 swift build              # build everything
-swift test               # run both Core test suites
+swift test               # run the test suites
 scripts/run.sh           # build a mac++.app bundle and open it
 ```
 
@@ -110,13 +112,13 @@ The executable also takes these, for scripts, agents and looking at a change:
 | `--smoke-test` | Launch, then quit after 1.5 s. |
 | `--open-menu [macspane\|macsbored]` | Open the dropdown, on that page. |
 | `--open-onboarding [macspane\|macsbored]` | Open onboarding, at that tool's lessons. |
-| `--open-settings` | Open the dropdown on mac++'s Settings. |
-| `--open-help [macspane\|macsbored]` | Open the dropdown on that tool's Help, or on mac++'s. |
+| `--open-settings [general\|macspane\|macsbored\|help\|about]` | Open Settings, on that page. |
+| `--open-help [macspane\|macsbored]` | Open the dropdown on that tool's Help, or Settings on mac++'s. |
 | `--open-new-shortcut` | Open the dropdown on MacsPane's New Shortcut page. |
 | `--open-editor macspane` | Open MacsPane's box editor on a new preset. |
 | `--open-editor remap\|open\|shortcut\|passthrough` | Open the dropdown on MacsBored's editor, on a new entry of that kind. |
-| `--snapshot-menu <dir>` | Write the dropdown's pages, their Help and MacsPane's New Shortcut, Settings and mac++'s Help, light and dark, as PNGs, then quit. |
-| `--snapshot-windows <dir>` | Write every onboarding step as PNGs, then quit. |
+| `--snapshot-menu <dir>` | Write the dropdown's pages, their Help and each tool's own pages, light and dark, as PNGs, then quit. |
+| `--snapshot-windows <dir>` | Write Settings' pages and every onboarding step as PNGs, then quit. |
 | `--export-icon <dir>` | Write the app icon and menu-bar marks as PNGs (`scripts/make_icon.sh` uses it). |
 | `--snapshot-macspane <dir>` | Write MacsPane's other surfaces as PNGs, then quit. |
 
@@ -142,21 +144,36 @@ identifier would get it too, so use a Developer ID before a wide release.
 
 ## How it's put together
 
-| Target | What it holds |
-|---|---|
-| `MacsShared` | What both tools are built from, so they look and behave alike: the tabbed dropdown under the menu-bar icon (`TabbedMenuController`) with its app-wide footer under each tool's page; the page every tool's menu is drawn by (`MenuPageView`, fed a `MenuPageContent`); the cards, tiles, rows and lesson steps every window uses; the pages opened over a tool's page with their navigation bar, and the System Settings-style rows they are made of (`SettingsSection`, `SettingsLink`…); the onboarding window (`OnboardingView`, made of each tool's `OnboardingPart`); the window controller; Open at login; and mac++'s logo. |
-| `MacsSettings` | What both settings files share: keys as text (`ctrl+opt+left`) and a JSON reader that knows each value's line, for `check`. No AppKit. |
-| `MacsPaneCore`, `MacsPaneKit` | MacsPane: pure logic with its tests, then the app (`MacsPaneFeature`). |
-| `MacsBoredCore`, `MacsBoredKit` | MacsBored: pure logic with its tests, then the app (`MacsBoredFeature`). |
-| `MacPlusPlusKit` | The app itself: the menu-bar icon, both tools started and stopped together, mac++'s own onboarding steps (welcome, Accessibility, the menu bar) and its Settings. |
-| `mac-plus-plus` | The executable that boots `MacPlusPlusKit`. |
+mac++ is laid out as Vorssaint is, one module in the same folders, and runs on the same base: its app
+delegate and menu-bar item, its popover panel, its permission watch, its Settings window and its login item,
+with Vorssaint's own features taken out and MacsPane and MacsBored plugged in as the app's two features.
 
-Each tool's Core has no AppKit and is unit-tested. A new tool joins by adding its own Core and Kit, a
-`MenuPageTab` for its page (its `MenuPageContent` and `HelpContent`), an `OnboardingPart` for its lessons,
-and a line for each in `MacPlusPlusAppDelegate`.
+| `Sources/MacPlusPlus/` | What it holds |
+|---|---|
+| `App/` | `AppDelegate`: the menu-bar icon (`StatusItemController`), the panel's popover, the Settings and onboarding windows, the menus, reopening and quitting. `FeatureRuntime` starts each tool's service and keeps it in line with its settings and permission. `LaunchCommands` answers the flags above. |
+| `Core/` | What everything stands on, with no windows of its own: the catalogue of features (`AppFeature`), `Permissions`, the keys of saved settings (`DefaultsKey`), and the reader both settings files share (`JSONDocument`, `KeyText`). |
+| `Services/` | What the tools do: `MacsPaneService` and `MacsBoredService` with their settings files, geometry, event tap and window moves, each in a folder of its own; and the app's shared ones, such as `LaunchAtLogin` and `SessionActivity`. |
+| `UI/` | What shows: the panel (`MenuPanelView`, over what `MenuPanelFocus` says it is on) and each tool's tab (`MacsPaneSection`, `MacsBoredSection`), Settings, onboarding, Help, the editors, the notch and the permission guide. |
+| `Support/` | Pictures for development and the icon export. |
+
+A new tool joins as a case of `AppFeature`, with a service bound in `FeatureRuntime`, a `MenuPageTab` for
+its tab, a page in `SettingsDirectory` and an `OnboardingPart` for its lessons.
 
 Both tools' full histories are in this repository's history: MacsPane from `expiracy/macs-pane` and
-MacsBored from `expiracy/macs-key-board`.
+MacsBored from `expiracy/macs-key-board`. So is Vorssaint's, up to the commit mac++ forked from.
+
+### Taking changes from Vorssaint
+
+The merge commit "Fork Vorssaint" added the files mac++ uses exactly as they were, and the commit after
+it cut them down, so what mac++ changed is the difference between the two. Files it took later are from the
+same Vorssaint commit; [NOTICE.md](NOTICE.md) pairs every file with the one it came from. To see what has changed in
+them upstream since:
+
+```sh
+git remote add vorssaint https://github.com/vorssaint/vorssaint-utils.git   # once
+git fetch --no-tags vorssaint main
+git diff 21781eed vorssaint/main -- $(grep -oE 'Sources/Vorssaint/[A-Za-z/]+\.swift' NOTICE.md | sort -u)
+```
 
 ## License
 
@@ -164,6 +181,12 @@ Copyright (C) 2026 James Gray
 
 mac++ is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
 General Public License as published by the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version. Anything built from it, including a modified version you only offer
-to others over a network, must be released under the same license with its source. See
-[LICENSE](LICENSE) for the full text.
+(at your option) any later version. It comes with no warranty. Anything built from it, including a
+modified version you only offer to others over a network, must be released under the same license with
+its source. See [LICENSE](LICENSE) for the full text.
+
+The files whose first lines say so are modified from Vorssaint, copyright (C) 2026 Vorssaint, and stay
+under its license, the GNU General Public License, version 3 or later
+([LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt)). Section 13 of both licenses allows the
+two to be combined in one app. [NOTICE.md](NOTICE.md) lists them. Vorssaint's license doesn't cover
+its name, logo or icon, and mac++ uses none of them as its own.

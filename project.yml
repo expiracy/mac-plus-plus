@@ -1,6 +1,6 @@
 # XcodeGen manifest for the signed mac++.app. Regenerate the (git-ignored) .xcodeproj with:
 #   xcodegen generate
-# The app reuses the package's MacPlusPlusKit library, so `swift run mac-plus-plus` and the .app share every line.
+# The app compiles Sources/MacPlusPlus, as the package does, so `swift run mac-plus-plus` and the .app share every line.
 name: MacPlusPlus
 options:
   bundleIdPrefix: com.jgray
@@ -8,28 +8,27 @@ options:
     macOS: "14.0"
   createIntermediateGroups: true
 
-packages:
-  MacPlusPlus:
-    path: .
-
 targets:
   MacPlusPlus:
     type: application
     platform: macOS
     sources:
-      - path: App
-        # Xcode builds the icon from AppIcon.icon; the .icns is for the SwiftPM-built bundle.
-        excludes: ["AppIcon.icns", "AppIcon.icon"]
+      - path: Sources/MacPlusPlus
+      # Xcode builds the icon from AppIcon.icon; App/AppIcon.icns is for the SwiftPM-built bundle.
       - path: App/AppIcon.icon
         type: file
         buildPhase: resources
-    dependencies:
-      - package: MacPlusPlus
-        product: MacPlusPlusKit
+      # Opened by Settings' About page.
+      - path: LICENSE
+        buildPhase: resources
+      - path: NOTICE.md
+        buildPhase: resources
+      - path: LICENSES/GPL-3.0-or-later.txt
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: mac++
-        PRODUCT_MODULE_NAME: MacPlusPlusApp
+        PRODUCT_MODULE_NAME: MacPlusPlus
         PRODUCT_BUNDLE_IDENTIFIER: com.jgray.mac-plus-plus
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"

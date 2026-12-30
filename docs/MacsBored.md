@@ -30,7 +30,7 @@ app and macOS has them back. Alongside that it runs your own shortcuts, BetterTo
   those keys straight to the app in front. A trigger with no apps works everywhere except inside a
   passthrough app, whose keys belong to the session; name the passthrough app to have it work there too.
   Giving a trigger keys another trigger had takes them from it.
-- **Caps Lock as Hyper**, in *Settings › MacsBored* or the settings file
+- **Caps Lock as Hyper**, in *Settings › Actions* or the settings file
   (`"capsLockAsHyper": true`). Caps Lock holds
   ⌃⌥⇧⌘, a combination no app uses, for your triggers. It is remapped with `hidutil` for this login
   session and put back when it is switched off or MacsBored quits; if another tool already remaps keys,
@@ -99,10 +99,10 @@ macOS, so they stay with it.
 
 ## How it's put together
 
-| Target | What it holds |
+| Folder | What it holds |
 |---|---|
-| `MacsBoredCore` | Pure logic with no AppKit: profiles, conditions, triggers, the passthrough plan, the key router, the hot-key ledger, the settings file and its schema, and the editor's draft. Unit-tested. |
-| `MacsBoredKit` | The app: the keyboard event tap (on its own thread), the system-shortcut switch, the Accessibility reads, MacsBored's page of the dropdown, its lessons, its help text and the editor. `MacsBoredFeature` is what mac++ starts. |
+| `Services/MacsBored` | `MacsBoredService`, which mac++ runs, over the profiles, conditions, triggers, passthrough plan, key router, hot-key ledger, settings file and its schema (pure logic, unit-tested), and `Running/`: the keyboard event tap (on its own thread), the system-shortcut switch, the Accessibility reads and what an action does. |
+| `UI/MacsBored` | The editors. Its tab of the panel is `UI/MenuPanel/MacsBoredSection.swift`, its lessons are in `UI/Onboarding` and its Help in `UI/HelpPages.swift`. |
 
 `mac-plus-plus --open-menu macsbored`, `--open-editor remap|open|shortcut|passthrough`,
 `--open-onboarding macsbored` and `--open-help macsbored` open those surfaces straight away, for looking at
