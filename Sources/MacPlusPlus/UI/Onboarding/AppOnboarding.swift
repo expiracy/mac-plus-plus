@@ -2,18 +2,18 @@ import AppKit
 import SwiftUI
 
 /// mac++'s own onboarding steps before the tools' lessons: what mac++ is, and the one permission
-/// both tools need.
+/// two of them need.
 final class WelcomeOnboarding: OnboardingPart {
     private let permissionDemand = UUID()
 
     var steps: [OnboardingStep] {
         [
-            OnboardingStep(title: "Welcome to mac++", subtitle: "Two tools for your Mac, behind one icon in the menu bar.",
+            OnboardingStep(title: "Welcome to mac++", subtitle: "Three tools for your Mac, behind one icon in the menu bar.",
                            symbol: "hand.wave.fill", hasBanner: true) {
                 AnyView(WelcomeStep())
             },
             OnboardingStep(title: "Permissions",
-                           subtitle: "mac++ needs one, for both tools.",
+                           subtitle: "mac++ needs one, for MacsPane and MacsBored.",
                            symbol: "key.horizontal.fill") {
                 AnyView(AccessStep())
             },
@@ -33,7 +33,7 @@ final class WelcomeOnboarding: OnboardingPart {
 final class MenuBarOnboarding: OnboardingPart {
     var steps: [OnboardingStep] {
         [
-            OnboardingStep(title: "You're all set", subtitle: "Both tools are ready in your menu bar.",
+            OnboardingStep(title: "You're all set", subtitle: "Your tools are ready in your menu bar.",
                            symbol: "menubar.arrow.up.rectangle", hasBanner: true) {
                 AnyView(DoneStep())
             },
@@ -52,14 +52,15 @@ private struct WelcomeStep: View {
     var body: some View {
         VStack(spacing: 0) {
             OnboardingBanner(markWidth: 100, title: "mac++",
-                             line: "Two tools for your Mac, behind one icon in the menu bar.", height: 220)
+                             line: "Three tools for your Mac, behind one icon in the menu bar.", height: 220)
             VStack(alignment: .leading, spacing: 16) {
                 FeatureRow(AppFeature.windows.symbol, AppFeature.windows.tool, MacsPaneHelp.tagline)
                 FeatureRow(AppFeature.actions.symbol, AppFeature.actions.tool, MacsBoredHelp.tagline)
+                FeatureRow(AppFeature.network.symbol, AppFeature.network.tool, NetworkLimiterHelp.tagline)
                 FeatureRow("menubar.rectangle", "One icon, one menu",
-                           "Click mac++'s apple in the menu bar. Each tool has a page of the menu: switch between them at its top, or with ⌘1 and ⌘2.")
+                           "Click mac++'s apple in the menu bar. Each tool has a page of the menu: switch between them at its top, or with ⌘1, ⌘2 and ⌘3.")
                 FeatureRow("graduationcap.fill", "A lesson for each tool",
-                           "Next, try each tool on samples. Nothing changes on your Mac until you choose it.")
+                           "Next, see what each one does. Nothing changes on your Mac until you choose it.")
             }
             .padding(24)
         }
@@ -74,7 +75,7 @@ private struct AccessStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("What both tools need")
+                Text("What moving windows and seeing keys need")
                     .font(.headline)
                 VStack(alignment: .leading, spacing: 8) {
                     PermissionRow(name: "Accessibility", granted: permissions.accessibility) {
@@ -119,14 +120,14 @@ private struct DoneStep: View {
     var body: some View {
         VStack(spacing: 0) {
             OnboardingBanner(markWidth: 130, title: "You're all set",
-                             line: "Both tools are ready in your menu bar.", height: 300)
+                             line: "Your tools are ready in your menu bar.", height: 300)
 
             VStack(spacing: 10) {
                 Image(systemName: "menubar.arrow.up.rectangle")
                     .font(.system(size: 26))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text("Click mac++'s apple, up by the clock, for everything both tools do. Settings and Help are in the same menu.")
+                Text("Click mac++'s apple, up by the clock, for everything your tools do. Settings and Help are in the same menu.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -136,7 +137,7 @@ private struct DoneStep: View {
             }
             .padding(.top, 36)
 
-            LaunchAtLoginRow(caption: "So both tools are ready whenever you are.", controlSize: .small)
+            LaunchAtLoginRow(caption: "So your tools are ready whenever you are.", controlSize: .small)
             .onboardingCard(padding: 12)
             .padding(.horizontal, 28)
             .padding(.top, 28)

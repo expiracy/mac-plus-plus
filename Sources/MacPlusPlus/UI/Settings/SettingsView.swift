@@ -310,6 +310,7 @@ struct SettingsPageView: View {
         case .general: GeneralSettings()
         case .windows: MacsPaneSettingsView(model: .shared)
         case .actions: MacsBoredSettingsView(model: .shared)
+        case .network: NetworkLimiterSettingsView(model: .shared)
         case .help: HelpSettings()
         case .about: AboutSettings()
         }

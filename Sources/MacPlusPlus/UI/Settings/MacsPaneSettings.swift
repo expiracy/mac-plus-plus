@@ -3,7 +3,7 @@ import SwiftUI
 
 /// MacsPane's settings, a page of the Settings window: how long a dragged window rests on the notch
 /// before the picker opens, and the settings file. Snapping's own switch stays on MacsPane's page of
-/// the menu, beside its name.
+/// the menu, at the top.
 struct MacsPaneSettingsView: View {
     @ObservedObject var model: MacsPaneService
 

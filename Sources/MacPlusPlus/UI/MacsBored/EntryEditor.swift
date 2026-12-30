@@ -50,7 +50,10 @@ struct EntryEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            headerCard
+            VStack(alignment: .leading, spacing: 8) {
+                nameField
+                headerCard
+            }
             triggersSection
             if draft.isPassthroughApp {
                 passthroughApp
@@ -91,33 +94,27 @@ struct EntryEditor: View {
 
     // MARK: - The card at the top
 
-    /// As the Actions page's own header: the bolt (in the accent while the action is on), its name
-    /// (typed in place; it follows what it does until you give one) and its switch, with what it does
-    /// in a sentence under the name; then its packs and whether it notifies, as rows of the same card.
+    /// As a tool's page starts: under the action's name, what it does in a sentence beside its switch;
+    /// then its packs and whether it notifies, as rows of the same card.
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: PanelRowMetrics.iconSpacing) {
-                PanelRowIcon("bolt", tint: draft.isEnabled ? .accentColor : .secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    nameField
-                    Text(draft.sentence ?? "Add what starts it and what it does.")
-                        .font(.system(size: 10)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            HStack {
+                Text(draft.sentence ?? "Add what starts it and what it does.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
                 Toggle(draft.name, isOn: $state.draft.isEnabled)
                     .toggleStyle(.switch)
-                    .controlSize(.small)
                     .labelsHidden()
                     .help(draft.isEnabled ? "Turn \(draft.name) off" : "Turn \(draft.name) on")
             }
             .padding(PanelRowMetrics.horizontalInset)
             packChips
-                .padding(.leading, PanelRowMetrics.separatorInset)
-                .padding([.trailing, .vertical], PanelRowMetrics.horizontalInset)
+                .padding(PanelRowMetrics.horizontalInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .panelRowSeparator(first: false)
+                .panelRowSeparator(first: false, leading: PanelRowMetrics.horizontalInset)
             if !draft.isPassthroughApp {
-                notifyLine.panelRowSeparator(first: false)
+                notifyLine.panelRowSeparator(first: false, leading: PanelRowMetrics.horizontalInset)
             }
         }
         .panelCard(padded: false)
@@ -925,7 +922,6 @@ struct EntryEditor: View {
                             .pickerStyle(.segmented).controlSize(.small).labelsHidden().fixedSize()
                             Spacer()
                         }
-                        .padding(.horizontal, 4)
                     }
                     if adding == .limits {
                         choices(limitChoices(inApps: inApps))

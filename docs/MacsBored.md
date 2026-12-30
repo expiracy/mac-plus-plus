@@ -1,6 +1,6 @@
 # MacsBored
 
-MacsBored is one of the two pages of [mac++](../README.md)'s menu-bar dropdown. Installing, building and
+MacsBored is one of the pages of [mac++](../README.md)'s menu-bar dropdown. Installing, building and
 releasing are in the README; this page is what MacsBored does.
 
 Your Mac's shortcuts, sent to the computer you're remoting into.
@@ -43,7 +43,7 @@ Everything else MacsBored lets you change is on its page of mac++'s menu, a sect
 makes: Passthrough, Key remaps, Quick opens and Shortcuts to run. *Add* on each title opens the
 editor on that kind, as a page of the menu itself ("New Key Remap", with Cancel and Save kept in view
 under it), and the pencil on a row opens it on that entry. Open at login and Accessibility belong to the whole app, in mac++'s
-Settings. MacsBored's Help, the ? beside its name at the top of its page, explains each part and can play its lessons again.
+Settings. MacsBored's Help, the ? across from its name at the top of its page, explains each part and can play its lessons again.
 
 ## The settings file
 
@@ -64,7 +64,7 @@ with a mistake is left alone, the last good settings keep running, and the menu 
 }
 ```
 
-`"enabled"` is MacsBored's main switch, the one beside its name: off, every key goes through untouched.
+`"enabled"` is MacsBored's main switch, the one at the top of its page: off, every key goes through untouched.
 
 Keys are text (`ctrl+opt+cmd+P`, `hyper+N`, `cmd+space`; the menu's `⌃⌥⌘P` works too), and a trigger
 can have several as a list (`"keys": ["cmd+space", "cmd+tab"]`), any of which sets it off. Apps are bundle

@@ -50,7 +50,8 @@ final class OnboardingModel: ObservableObject {
     /// The whole app's onboarding: mac++'s welcome and Accessibility, each tool's lessons in the order of
     /// `AppFeature`, then the menu bar.
     @MainActor static func appParts() -> [OnboardingPart] {
-        [WelcomeOnboarding(), MacsPaneOnboarding(app: .shared), MacsBoredOnboarding(model: .shared), MenuBarOnboarding()]
+        [WelcomeOnboarding(), MacsPaneOnboarding(app: .shared), MacsBoredOnboarding(model: .shared),
+         NetworkLimiterOnboarding(), MenuBarOnboarding()]
     }
 
     /// Goes to the first step of the part at `part`.

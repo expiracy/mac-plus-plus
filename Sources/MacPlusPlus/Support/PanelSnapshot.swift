@@ -30,7 +30,8 @@ enum MenuPanelSnapshot {
                 tab.model.openSubmenu = nil
             }
             for (page, name) in [(MenuPanelPage.help, "help-\(tool)"), (NewShortcutModel.page, NewShortcutModel.page),
-                                 (MacsBoredMenu.editorPage, MacsBoredMenu.editorPage)] where tab.subpage(page) != nil {
+                                 (MacsBoredMenu.editorPage, MacsBoredMenu.editorPage),
+                                 (NetworkLimiterMenu.editorPage, NetworkLimiterMenu.editorPage)] where tab.subpage(page) != nil {
                 focus.open(page)
                 shoot("menu-\(name)")
                 focus.back(to: 0)

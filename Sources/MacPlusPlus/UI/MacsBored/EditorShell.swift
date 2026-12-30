@@ -38,7 +38,6 @@ struct FormGroup<Content: View>: View {
                     Spacer()
                     if !folded { trailing }
                 }
-                .padding(.horizontal, 4)
             }
             if !folded {
                 VStack(spacing: 0) { content }
@@ -46,7 +45,6 @@ struct FormGroup<Content: View>: View {
                 if let caption, !caption.isEmpty {
                     Text(caption).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
                 }
             }
         }
@@ -55,35 +53,8 @@ struct FormGroup<Content: View>: View {
     private func foldButton(_ title: String) -> some View {
         HStack(spacing: 6) {
             FoldTitle(title: title, folded: folded) { foldedNow = !folded }
-            Spacer(minLength: 6)
             if folded, let summary { Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
-    }
-}
-
-/// A section's title that folds it, as the menu's sections fold: a chevron before the name in small
-/// capitals; click it to fold the section to its title or open it again.
-struct FoldTitle: View {
-    let title: String
-    let folded: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        Button { withAnimation(.easeOut(duration: 0.15)) { toggle() } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(folded ? 0 : 90))
-                    .frame(width: 12)
-                SectionLabel(title)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(folded ? "Show \(title)" : "Hide \(title)")
-        .accessibilityLabel(title)
-        .accessibilityValue(folded ? "Collapsed" : "Expanded")
     }
 }
 
@@ -219,7 +190,6 @@ struct EditorSectionTitle: View {
     var body: some View {
         HStack(spacing: 8) {
             FoldTitle(title: title, folded: folded, toggle: toggleFold)
-            Spacer(minLength: 6)
             if let note = folded ? summary : trailing {
                 Text(note).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
@@ -234,7 +204,6 @@ struct EditorSectionTitle: View {
                 }
             }
         }
-        .padding(.horizontal, 4)
     }
 }
 

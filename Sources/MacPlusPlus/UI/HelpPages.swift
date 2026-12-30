@@ -5,25 +5,25 @@ import SwiftUI
 enum AppHelp {
     static let content = HelpContent(
         name: "mac++",
-        tagline: "MacsPane and MacsBored, behind one icon.",
+        tagline: "MacsPane, MacsBored and Network Limiter, behind one icon.",
         logo: { AnyView(MacPlusPlusLogo(size: $0)) },
         mark: { AnyView(MacPlusPlusGlyph(filled: true).frame(width: $0, height: $0).foregroundStyle(.primary)) },
         shape: .init("What mac++ is made of", parts: [
             .init("menubar.rectangle", "The menu",
                   "Click the apple in the menu bar. Each tool has a page of it; switch between them at its top."),
             .init("square.stack", "A tool's page",
-                  "The tool's switch, what it's doing now, and its lists: MacsPane's layouts, presets and shortcuts, MacsBored's actions. + Add on a list makes a new one; a row's pencil changes it."),
+                  "The tool's switch, what it's doing now, and its lists: MacsPane's layouts, presets and shortcuts, MacsBored's actions, Network Limiter's networks. + Add on a list makes a new one; a row's pencil changes it."),
             .init("gearshape", "Settings and Help",
                   "Settings, at the foot of the menu, opens a window: Accessibility, Open at login and the menu's size, each tool's own settings, and every Help. The ? beside a tool's name opens its Help in the menu."),
-        ], footnote: "MacsPane decides where windows go; MacsBored decides what happens when you do something."),
+        ], footnote: "MacsPane decides where windows go; MacsBored decides what happens when you do something; Network Limiter decides how fast a network may go."),
         topics: [
             .init("hand.raised", "Accessibility",
-                  "Moving windows and seeing keys both need it. One grant, in System Settings, covers both tools."),
+                  "Moving windows and seeing keys both need it. One grant, in System Settings, covers both."),
             .init("power", "Quit mac++",
-                  "Stops both tools. MacsBored gives macOS every shortcut back first."),
+                  "Stops MacsPane and MacsBored, which gives macOS every shortcut back first. Network Limiter keeps its limits: switch it off to lift them."),
         ],
         keys: [
-            .init("⌘1  ⌘2", "Switch between the tools"),
+            .init("⌘1  ⌘2  ⌘3", "Switch between the tools"),
             .init("⌘,", "Open Settings"),
             .init("esc", "Back a page, or close the menu"),
             .init("⌘Q", "Quit mac++"),
@@ -108,4 +108,32 @@ enum MacsBoredHelp {
         footnote: "Check the settings file from Terminal: \"/Applications/mac++.app/Contents/MacOS/mac++\" macsbored check",
         links: [.init("Show the settings file", action: revealConfigFile)])
     }
+}
+
+/// What Network Limiter's Help page says.
+enum NetworkLimiterHelp {
+    static let tagline = "Cap how fast your Mac downloads and uploads, on the networks you choose or on every one."
+
+    static let content = HelpContent(
+        name: AppFeature.network.tool,
+        tagline: tagline,
+        logo: HelpContent.symbolMark(AppFeature.network.symbol),
+        title: AppFeature.network.title,
+        shape: .init("What a limit is made of", parts: [
+            .init("wifi", "Network",
+                  "Where it applies: a network you've added, or all of them. A listed network keeps its own limit even when all of them are limited."),
+            .init("arrow.up.arrow.down", "Speeds",
+                  "The fastest it may download and upload, in megabits a second (Mbps). 8 Mbps is 1 MB a second. Leave one empty for no limit that way."),
+        ], examples: [
+            ["At home", "5 Mbps down, 5 Mbps up"],
+            ["On your phone's hotspot", "2 Mbps down, no upload limit"],
+        ], footnote: "The limit goes on when you join the network and comes off when you leave it. For no limits anywhere, use the switch at the top of its page."),
+        topics: [
+            .init("plus", "Adding a network",
+                  "Join it, then click + Add. mac++ knows it again by its router, because macOS keeps Wi-Fi names from apps, so give it a name you'll recognise. The same router on a cable counts as the same network. If you change your router, add the network again."),
+            .init("speedometer", "What's limited",
+                  "Everything this Mac sends and receives on that network, added together: every app, VPNs, and copies to other devices in the house. Other devices aren't slowed."),
+            .init("gearshape.2", "The helper",
+                  "Only an administrator may limit traffic, so a small helper does it, installed once with your password. It keeps the limits while mac++ is closed and from the moment your Mac starts. Settings › Network removes it. Do that before deleting mac++."),
+        ])
 }

@@ -3,19 +3,19 @@ import Combine
 import SwiftUI
 
 /// A tool's page of the dropdown, sorted into the bands `MenuPageView` draws top to bottom: the name
-/// with the tool's main switch, what is live now, any warnings, the general switches, then titled lists.
-/// Both tools build one of these, so both pages are drawn by the same view.
+/// over the tool's main switch and its choices, what is live now, any warnings, then titled lists.
+/// Every tool builds one of these, so their pages are drawn by the same view.
 struct MenuPageContent {
-    /// The tool's main switch, beside its name.
+    /// The tool's main switch, on the first line of its card.
     var primary: MenuEntry?
     /// What is happening now; empty draws the brand's quiet line, or no box at all.
     var live: [MenuEntry] = []
     var warnings: [MenuEntry] = []
-    /// The tool's general switches and choices.
+    /// The tool's general switches and choices, on the same card.
     var toggles: [MenuEntry] = []
-    /// Titled lists, in the order contributed. A long list scrolls in place.
+    /// Titled lists, in the order contributed.
     var groups: [MenuGroup] = []
-    /// A line under the name; nil shows the main switch's title.
+    /// The line beside the main switch: what the tool is doing. Nil shows the switch's title.
     var liveFact: String?
     /// The row whose name is being typed in place (it was just added); nil for none.
     var renaming: String?
@@ -23,7 +23,7 @@ struct MenuPageContent {
     init() {}
 }
 
-/// A titled list on a page: its rows, which scroll once there are more than fit, then the commands
+/// A titled list on a page: its rows, then the commands
 /// that always show under them ("Restore built-in layouts"), and the + that makes a new row.
 struct MenuGroup: Identifiable {
     let title: String
@@ -36,21 +36,18 @@ struct MenuGroup: Identifiable {
     var move: ((Int, Int) -> Void)?
     /// Making a new row ("New preset"): the + at the end of the title, there even while it is folded.
     var add: MenuEntry?
-    /// How many rows show before the rest scroll (a half row hints at more); nil for the usual.
-    var visibleRows: CGFloat?
     /// A row dropped on the list outside any pack, by its `dragID`: it leaves its pack.
     var dropOut: ((String) -> Void)?
     var id: String { title }
 
     init(title: String, rows: [MenuEntry], add: MenuEntry? = nil, actions: [MenuEntry] = [],
-                empty: String? = nil, move: ((Int, Int) -> Void)? = nil, visibleRows: CGFloat? = nil) {
+                empty: String? = nil, move: ((Int, Int) -> Void)? = nil) {
         self.title = title
         self.rows = rows
         self.add = add
         self.actions = actions
         self.empty = empty
         self.move = move
-        self.visibleRows = visibleRows
     }
 }
 
@@ -246,18 +243,15 @@ struct MenuPageBrand {
     var liveTitle: String
     /// The box's line when nothing is live; nil leaves the box out until something is.
     var emptyLive: String?
-    /// The title over the switches.
-    var togglesTitle: String
 
     init(name: String, logo: @escaping (CGFloat) -> AnyView, symbol: String = "app",
-                feature: String? = nil, liveTitle: String = "Now", emptyLive: String? = nil, togglesTitle: String = "Settings") {
+                feature: String? = nil, liveTitle: String = "Now", emptyLive: String? = nil) {
         self.name = name
         self.logo = logo
         self.symbol = symbol
         self.feature = feature
         self.liveTitle = liveTitle
         self.emptyLive = emptyLive
-        self.togglesTitle = togglesTitle
     }
 }
 

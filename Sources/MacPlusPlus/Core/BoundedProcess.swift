@@ -56,14 +56,18 @@ enum BoundedProcess {
         /// True when the child had to be killed. Callers should treat the output as unusable: a
         /// half-written reading is worse than no reading, because it reads as a real drop to zero.
         let timedOut: Bool
+        /// The child's exit status; -1 when it was killed or never started.
+        var status: Int32 = -1
     }
 
     /// Runs `executable`, returning at the latest after `timeout + reapGrace`.
-    /// A tool that cannot be launched comes back as a timed-out `Outcome` with no output.
+    /// A tool that cannot be launched comes back as a timed-out `Outcome` with no output. `mergeErrors`
+    /// puts what it writes to stderr in the output too.
     static func run(_ executable: String,
                            _ arguments: [String],
                            timeout: TimeInterval,
-                           captureOutput: Bool = true) -> Outcome {
+                           captureOutput: Bool = true,
+                           mergeErrors: Bool = false) -> Outcome {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -72,6 +76,7 @@ enum BoundedProcess {
         let buffer = Locked(Data())
         let drained = DispatchSemaphore(value: 0)
         let readHandle = attachStdout(to: process, capture: captureOutput, into: buffer, drained: drained)
+        if mergeErrors { process.standardError = process.standardOutput }
 
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
@@ -97,7 +102,8 @@ enum BoundedProcess {
         readHandle?.readabilityHandler = nil
         try? readHandle?.close()
 
-        return Outcome(output: buffer.value, timedOut: timedOut)
+        return Outcome(output: buffer.value, timedOut: timedOut,
+                       status: timedOut ? -1 : process.terminationStatus)
     }
 
     /// Drains stdout as it arrives rather than after the child exits, a child writing more than a

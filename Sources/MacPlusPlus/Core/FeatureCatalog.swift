@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
-// Modified for mac++ by James Gray, 2026-12-30: the features are mac++'s two tools, both always
-// installed, and the one permission is Accessibility, which both need.
+// Modified for mac++ by James Gray, 2026-12-30: the features are mac++'s own tools, all always
+// installed, and the one permission is Accessibility, for the two that need it.
 
 import Foundation
 
-/// The app's features: mac++'s two tools. A feature's name, icon and place (its panel tab, its Settings
+/// The app's features: mac++'s tools. A feature's name, icon and place (its panel tab, its Settings
 /// page, its lessons) are read from here; `FeatureRuntime` ties each to the service that runs it.
 enum AppFeature: String, CaseIterable, Identifiable {
     case windows = "macspane"
     case actions = "macsbored"
+    case network = "network-limiter"
 
     var id: String { rawValue }
 
@@ -18,6 +19,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         switch self {
         case .windows: "MacsPane"
         case .actions: "MacsBored"
+        case .network: "Network Limiter"
         }
     }
 
@@ -26,6 +28,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         switch self {
         case .windows: "Windows"
         case .actions: "Actions"
+        case .network: "Network"
         }
     }
 
@@ -33,6 +36,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         switch self {
         case .windows: "rectangle.split.2x1"
         case .actions: "bolt"
+        case .network: "gauge.with.dots.needle.33percent"
         }
     }
 }

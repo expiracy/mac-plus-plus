@@ -51,6 +51,7 @@ enum SettingsDirectory {
             SettingsSidebarItem(page: .windows, feature: .windows, keywords: ["Hold for", "Settings file"]),
             SettingsSidebarItem(page: .actions, feature: .actions,
                                 keywords: ["Caps Lock as Hyper", "Pause passthrough", "Settings file"]),
+            SettingsSidebarItem(page: .network, feature: .network, keywords: ["Helper", "Upload", "Download", "Wi-Fi"]),
         ]),
         SettingsSidebarSection(title: "Support", items: [
             SettingsSidebarItem(page: .help, title: "Help", icon: "questionmark.circle"),

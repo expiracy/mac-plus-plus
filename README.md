@@ -1,6 +1,6 @@
 # mac++
 
-Two menu-bar tools for macOS in one app, behind one icon. mac++ is an unofficial fork of
+Three menu-bar tools for macOS in one app, behind one icon. mac++ is an unofficial fork of
 [Vorssaint](https://github.com/vorssaint/vorssaint-utils): it keeps that app's menu-bar panel, Settings
 window and onboarding and none of its features, and runs beside it as an app of its own. It is not
 affiliated with or endorsed by Vorssaint.
@@ -10,25 +10,28 @@ affiliated with or endorsed by Vorssaint.
 - **MacsBored** hands macOS's own shortcuts (⌘⇥, ⌘Space, ⌃←/→, the screenshot keys and the rest) to
   Windows App, Citrix Viewer or a virtual machine while it is in front, and runs your own keyboard
   triggers everywhere else. See [docs/MacsBored.md](docs/MacsBored.md).
+- **Network Limiter** holds the Mac's download and upload under a speed you set, on the networks you
+  list or on all of them. See [docs/NetworkLimiter.md](docs/NetworkLimiter.md).
 
 mac++'s mark is an apple with "++" inside. Click it in the menu bar and the dropdown opens on the page
-you used last. The tabs along its top move between MacsPane and MacsBored (⌘1 and ⌘2 do the
-same). Each page is that tool's own menu, drawn the same way for both: its main switch, what it is doing
-now, and its lists, each with *+ Add* on its title to make a new one. Its other settings are in
-Settings, under its name. Click a section's title to fold it; each page
-remembers what is folded. The foot of the dropdown belongs to the
-whole app:
+you used last. The tabs along its top move between the tools (⌘1, ⌘2 and ⌘3 do the same).
+Each page is that tool's own menu, drawn the same way for all: its name; a card with what it is doing now
+and its main switch; and its lists, each with *+ Add* on its title to make a new one. Its other settings
+are in Settings, under its name. Click a section's title to fold it; each page remembers what is folded. A
+page taller than the screen allows scrolls between the tabs and the foot of the dropdown, which belongs to
+the whole app:
 
 - **Settings** (⌘,) opens mac++'s Settings, in a window.
-- **Quit** (⌘Q) stops both tools; MacsBored gives macOS every shortcut back first.
+- **Quit** (⌘Q) stops MacsPane and MacsBored, which gives macOS every shortcut back first. Network
+  Limiter keeps its limits.
 
 Settings has a sidebar with a search field, and Back and Forward (⌘[ and ⌘]):
 
-- **General**: Accessibility (one grant covers both tools), Open at login, and Menu size, which draws
+- **General**: Accessibility (one grant covers the tools that need it), Open at login, and Menu size, which draws
   the whole menu Small, Default, Large or Larger.
-- **Windows** and **Actions**: each tool's own settings. Its main switch stays on its page of the menu.
+- **Windows**, **Actions** and **Network**: each tool's own settings. Its main switch stays on its page of the menu.
 - **Help**: how mac++ and each tool work, their keys, and the onboarding and lessons again. The ?
-  beside a tool's name, at the top of its page, opens its Help in the menu too.
+  across from a tool's name, at the top of its page, opens its Help in the menu too.
 - **About**: which mac++ this is, and its licenses.
 
 A tool's Help and its editors open in the dropdown itself, over the tool's page, and scroll once they
@@ -39,9 +42,9 @@ If mac++ doesn't have Accessibility yet, an orange line above every page says so
 The apple in the menu bar turns solid while MacsBored is handing macOS's shortcuts to the app in front.
 
 On a first run mac++ opens its onboarding: a welcome, the Accessibility grant, MacsPane's lessons,
-MacsBored's lessons, then a last step that opens the menu for you, with Open at login.
+MacsBored's lessons, what Network Limiter does, then a last step that opens the menu for you, with Open at login.
 
-The two used to be separate apps. Their settings stay where they were
+MacsPane and MacsBored used to be separate apps. Their settings stay where they were
 (`~/Library/Application Support/MacsPane` and `~/Library/Application Support/MacsBored`), so mac++
 picks up an existing setup as it is. mac++ has its own bundle identifier (`com.jgray.mac-plus-plus`),
 so it needs Accessibility granted once, and the old MacsPane and MacsBored apps should be quit before
@@ -65,6 +68,8 @@ prints each problem as `file:line: error|warning: …` and exits 1 on an error. 
 never written over: the last good settings keep running and the tool's page names the line. Each tool's
 Help has *Show the settings file*, which finds it in Finder. Each tool's doc has the details:
 [MacsPane](docs/MacsPane.md#the-settings-file), [MacsBored](docs/MacsBored.md#the-settings-file).
+Network Limiter keeps a plain JSON file too, without a schema or `check`:
+[its doc](docs/NetworkLimiter.md#the-settings-file) describes it.
 
 ## Installing a test build
 
@@ -81,8 +86,10 @@ Test builds are not signed by Apple, so macOS blocks the first open: click **Don
 Settings › Privacy & Security and click **Open Anyway** under the message about mac++. You do this once.
 The disk image has these steps in *How to open mac++.txt*.
 
-To remove mac++, quit it from its menu (which gives macOS back all its shortcuts), then delete it from
-Applications and the two Application Support folders above.
+To remove mac++, first remove Network Limiter's helper if you installed it (*Settings › Network ›
+Remove*): it would otherwise go on limiting. Then quit mac++ from its menu (which gives macOS back all its
+shortcuts), and delete it from Applications along with the tools' Application Support folders
+(`MacsPane`, `MacsBored` and `NetworkLimiter`).
 
 ## Building
 
@@ -110,10 +117,10 @@ The executable also takes these, for scripts, agents and looking at a change:
 | `macspane path`, `macspane check [file]`, `macspane schema` | MacsPane's settings file, without starting the app. |
 | `macsbored path`, `macsbored check [file]`, `macsbored schema` | MacsBored's settings file, without starting the app. |
 | `--smoke-test` | Launch, then quit after 1.5 s. |
-| `--open-menu [macspane\|macsbored]` | Open the dropdown, on that page. |
-| `--open-onboarding [macspane\|macsbored]` | Open onboarding, at that tool's lessons. |
-| `--open-settings [general\|macspane\|macsbored\|help\|about]` | Open Settings, on that page. |
-| `--open-help [macspane\|macsbored]` | Open the dropdown on that tool's Help, or Settings on mac++'s. |
+| `--open-menu [macspane\|macsbored\|network-limiter]` | Open the dropdown, on that page. |
+| `--open-onboarding [macspane\|macsbored\|network-limiter]` | Open onboarding, at that tool's lessons. |
+| `--open-settings [general\|macspane\|macsbored\|network-limiter\|help\|about]` | Open Settings, on that page. |
+| `--open-help [macspane\|macsbored\|network-limiter]` | Open the dropdown on that tool's Help, or Settings on mac++'s. |
 | `--open-new-shortcut` | Open the dropdown on MacsPane's New Shortcut page. |
 | `--open-editor macspane` | Open MacsPane's box editor on a new preset. |
 | `--open-editor remap\|open\|shortcut\|passthrough` | Open the dropdown on MacsBored's editor, on a new entry of that kind. |
@@ -146,20 +153,20 @@ identifier would get it too, so use a Developer ID before a wide release.
 
 mac++ is laid out as Vorssaint is, one module in the same folders, and runs on the same base: its app
 delegate and menu-bar item, its popover panel, its permission watch, its Settings window and its login item,
-with Vorssaint's own features taken out and MacsPane and MacsBored plugged in as the app's two features.
+with Vorssaint's own features taken out and its three tools plugged in as the app's features.
 
 | `Sources/MacPlusPlus/` | What it holds |
 |---|---|
 | `App/` | `AppDelegate`: the menu-bar icon (`StatusItemController`), the panel's popover, the Settings and onboarding windows, the menus, reopening and quitting. `FeatureRuntime` starts each tool's service and keeps it in line with its settings and permission. `LaunchCommands` answers the flags above. |
 | `Core/` | What everything stands on, with no windows of its own: the catalogue of features (`AppFeature`), `Permissions`, the keys of saved settings (`DefaultsKey`), and the reader both settings files share (`JSONDocument`, `KeyText`). |
-| `Services/` | What the tools do: `MacsPaneService` and `MacsBoredService` with their settings files, geometry, event tap and window moves, each in a folder of its own; and the app's shared ones, such as `LaunchAtLogin` and `SessionActivity`. |
-| `UI/` | What shows: the panel (`MenuPanelView`, over what `MenuPanelFocus` says it is on) and each tool's tab (`MacsPaneSection`, `MacsBoredSection`), Settings, onboarding, Help, the editors, the notch and the permission guide. |
+| `Services/` | What the tools do: `MacsPaneService`, `MacsBoredService` and `NetworkLimiterService` with their settings files, geometry, event tap, window moves and speed limits, each in a folder of its own; and the app's shared ones, such as `LaunchAtLogin` and `SessionActivity`. |
+| `UI/` | What shows: the panel (`MenuPanelView`, over what `MenuPanelFocus` says it is on) and each tool's tab (`MacsPaneSection`, `MacsBoredSection`, `NetworkLimiterSection`), Settings, onboarding, Help, the editors, the notch and the permission guide. |
 | `Support/` | Pictures for development and the icon export. |
 
 A new tool joins as a case of `AppFeature`, with a service bound in `FeatureRuntime`, a `MenuPageTab` for
 its tab, a page in `SettingsDirectory` and an `OnboardingPart` for its lessons.
 
-Both tools' full histories are in this repository's history: MacsPane from `expiracy/macs-pane` and
+MacsPane's and MacsBored's full histories are in this repository's history: MacsPane from `expiracy/macs-pane` and
 MacsBored from `expiracy/macs-key-board`. So is Vorssaint's, up to the commit mac++ forked from.
 
 ### Taking changes from Vorssaint
