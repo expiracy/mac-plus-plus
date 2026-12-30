@@ -39,7 +39,7 @@ If mac++ doesn't have Accessibility yet, an orange line above every page says so
 The apple in the menu bar turns solid while MacsBored is handing macOS's shortcuts to the app in front.
 
 On a first run mac++ opens its onboarding: a welcome, the Accessibility grant, MacsPane's lessons,
-MacsBored's lessons, then where mac++ lives in the menu bar, with Open at login.
+MacsBored's lessons, then a last step that opens the menu for you, with Open at login.
 
 The two used to be separate apps. Their settings stay where they were
 (`~/Library/Application Support/MacsPane` and `~/Library/Application Support/MacsBored`), so mac++
@@ -74,7 +74,7 @@ Requires macOS 14 or later, on Apple silicon or Intel.
    Applications.
 2. Open mac++ from Applications. It has no Dock icon: it lives in the menu bar. On a first run its
    onboarding opens.
-3. On onboarding's Accessibility step, click **Grant Access** and switch mac++ on in System Settings ›
+3. On onboarding's Permissions step, click **Grant Access** and switch mac++ on in System Settings ›
    Privacy & Security › Accessibility.
 
 Test builds are not signed by Apple, so macOS blocks the first open: click **Done**, then open System
@@ -146,7 +146,7 @@ identifier would get it too, so use a Developer ID before a wide release.
 
 | Target | What it holds |
 |---|---|
-| `MacsShared` | What both tools are built from, so they look and behave alike: the tabbed dropdown under the menu-bar icon (`TabbedMenuController`) with its app-wide footer under each tool's page; the page every tool's menu is drawn by (`MenuPageView`, fed a `MenuPageContent`); the cards, tiles, rows and lesson steps every window uses; the Settings window (`SettingsWindowController`, given its pages) and the cards and rows its pages are made of (`SettingsCard`, `SettingsRow`…); the onboarding window (`OnboardingView`, made of each tool's `OnboardingPart`); the window controller; Open at login; and mac++'s logo. `UI/` is what comes from Vorssaint. |
+| `MacsShared` | What both tools are built from, so they look and behave alike: the tabbed dropdown under the menu-bar icon (`TabbedMenuController`) with its app-wide footer under each tool's page; the page every tool's menu is drawn by (`MenuPageView`, fed a `MenuPageContent`); the cards, rows and lesson steps every window uses; the Settings window (`SettingsWindowController`, given its pages) and the cards and rows its pages are made of (`SettingsCard`, `SettingsRow`…); the onboarding window (`OnboardingView`, made of each tool's `OnboardingPart`); the window controller; Open at login; and mac++'s logo. `UI/` is what comes from Vorssaint. |
 | `MacsSettings` | What both settings files share: keys as text (`ctrl+opt+left`) and a JSON reader that knows each value's line, for `check`. No AppKit. |
 | `MacsPaneCore`, `MacsPaneKit` | MacsPane: pure logic with its tests, then the app (`MacsPaneFeature`). |
 | `MacsBoredCore`, `MacsBoredKit` | MacsBored: pure logic with its tests, then the app (`MacsBoredFeature`). |
@@ -169,7 +169,7 @@ them upstream since:
 ```sh
 git remote add vorssaint https://github.com/vorssaint/vorssaint-utils.git   # once
 git fetch --no-tags vorssaint main
-git diff 21781eed vorssaint/main -- Sources/Vorssaint/UI/Theme.swift Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift Sources/Vorssaint/UI/Settings
+git diff 21781eed vorssaint/main -- Sources/Vorssaint/UI/Theme.swift Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift Sources/Vorssaint/UI/PermissionGuideOverlay.swift Sources/Vorssaint/UI/Onboarding Sources/Vorssaint/UI/Settings
 ```
 
 ## License

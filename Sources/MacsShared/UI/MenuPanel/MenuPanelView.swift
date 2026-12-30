@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 // Modified for mac++ by James Gray, 2026-12-30: only the panel's chrome and its rows' look are kept
-// (header, section tabs, back header, footer, row metrics, highlight and shortcut hint); the tabs are
-// mac++'s tools, and every section and feature is removed.
+// (header, section tabs, back header, footer, row metrics, separator, highlight, shortcut hint, button
+// face and the row that needs attention); the tabs are mac++'s tools, and every section and feature is
+// removed.
 
 #if canImport(AppKit)
 import SwiftUI
@@ -144,28 +145,97 @@ struct PanelFooterButton: View {
 
 /// Spacing shared by the rows of one card. Separators start under the
 /// titles rather than the icons.
-enum PanelRowMetrics {
-    static let iconWidth: CGFloat = 26
-    static let iconSpacing: CGFloat = 9
-    static let horizontalInset: CGFloat = 10
-    static let separatorInset = horizontalInset + iconWidth + iconSpacing
+public enum PanelRowMetrics {
+    public static let iconWidth: CGFloat = 26
+    public static let iconSpacing: CGFloat = 9
+    public static let horizontalInset: CGFloat = 10
+    public static let separatorInset = horizontalInset + iconWidth + iconSpacing
 }
 
 /// The hover fill of a tappable row, inset from the group's edges so it
 /// never crosses the rounded corners of the card around it.
-struct PanelRowHighlight: View {
+public struct PanelRowHighlight: View {
     let isVisible: Bool
 
-    var body: some View {
+    public init(isVisible: Bool) { self.isVisible = isVisible }
+
+    public var body: some View {
         RoundedRectangle(cornerRadius: 7, style: .continuous)
             .fill(Color.primary.opacity(isVisible ? 0.06 : 0))
             .padding(3)
     }
 }
 
+/// A row's icon: a plain symbol in the accent, or quiet while the row is off.
+public struct PanelRowIcon: View {
+    let systemImage: String
+    var tint: Color
+
+    public init(_ systemImage: String, tint: Color = .accentColor) {
+        self.systemImage = systemImage
+        self.tint = tint
+    }
+
+    public var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: PanelRowMetrics.iconWidth)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Something that needs fixing before it works: its row in orange, with the one button that fixes it.
+struct PanelAttentionRow: View {
+    let title: String
+    let caption: String?
+    let buttonTitle: String?
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: PanelRowMetrics.iconSpacing) {
+            PanelRowIcon("exclamationmark.triangle.fill", tint: .orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let caption {
+                    Text(caption)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 6)
+            if let buttonTitle {
+                Button(action: action) {
+                    Label(buttonTitle, systemImage: "hand.raised.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .panelCard()
+    }
+}
+
 extension View {
+    /// The hairline over every row of a card but the first.
+    public func panelRowSeparator(first: Bool, leading: CGFloat = PanelRowMetrics.separatorInset) -> some View {
+        overlay(alignment: .top) {
+            if !first {
+                Divider()
+                    .padding(.leading, leading)
+                    .padding(.trailing, PanelRowMetrics.horizontalInset)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
     /// A row's keys, on a small rounded square.
-    func panelShortcutHint(isLit: Bool = false) -> some View {
+    public func panelShortcutHint(isLit: Bool = false) -> some View {
         font(.system(size: 10, weight: .semibold, design: .rounded))
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
@@ -173,6 +243,34 @@ extension View {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .fill(Color.primary.opacity(isLit ? 0.12 : 0.06))
             )
+    }
+
+    /// The face of the panel's small buttons and choices: a card in miniature, tinted with the accent
+    /// as the chosen tab is.
+    public func panelButtonFace(selected: Bool = false, hovering: Bool = false, height: CGFloat = 26) -> some View {
+        modifier(PanelButtonFace(selected: selected, hovering: hovering, height: height))
+    }
+}
+
+private struct PanelButtonFace: ViewModifier {
+    let selected: Bool
+    let hovering: Bool
+    let height: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        content
+            .font(.system(size: 11, weight: selected ? .semibold : .medium))
+            .foregroundStyle(selected ? Color.accentColor : Color.primary)
+            .padding(.horizontal, 8)
+            .frame(height: height)
+            .background(shape.fill(selected ? Color.accentColor.opacity(colorScheme == .light ? 0.13 : 0.20)
+                                   : PanelSurface.cardFill(for: colorScheme)))
+            .background(shape.fill(Color.primary.opacity(hovering ? 0.06 : 0)))
+            .overlay(shape.strokeBorder(selected ? Color.accentColor.opacity(0.45) : PanelSurface.border(for: colorScheme),
+                                        lineWidth: 0.8))
+            .contentShape(shape)
     }
 }
 #endif

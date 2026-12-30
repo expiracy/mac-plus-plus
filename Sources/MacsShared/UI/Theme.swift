@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
-// Modified for mac++ by James Gray, 2026-12-30: brand assets, metric colours and the notch and
+// Modified for mac++ by James Gray, 2026-12-30: the brand badge, metric colours and the notch and
 // Liquid Glass surfaces removed; the panel's surface drawn behind mac++'s bubble.
 
 #if canImport(AppKit)
 import AppKit
 import SwiftUI
 
-/// Shared look & feel: the panel's surfaces and card styling.
+/// Shared look & feel.
+enum Theme {
+    static let spaceGradient = LinearGradient(
+        colors: [Color(white: 0.10),
+                 Color(white: 0.04),
+                 Color.black],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+}
+
+/// The panel's surfaces and card styling.
 public enum PanelSurface {
     static func baseFill(for scheme: ColorScheme) -> Color {
         scheme == .light ? Color.white.opacity(0.68) : Color.black.opacity(0.42)

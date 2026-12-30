@@ -45,9 +45,7 @@ struct FormGroup<Content: View>: View {
             }
             if !folded {
                 VStack(spacing: 0) { content }
-                    .background(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous).fill(CardStyle.fill))
-                    .overlay(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous).strokeBorder(CardStyle.stroke))
-                    .clipShape(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous))
+                    .panelCard(padded: false)
                 if let caption, !caption.isEmpty {
                     Text(caption).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -77,7 +75,7 @@ struct FoldTitle: View {
         Button { withAnimation(.easeOut(duration: 0.15)) { toggle() } } label: {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 8.5, weight: .bold))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(folded ? 0 : 90))
                     .frame(width: 12)
@@ -92,7 +90,7 @@ struct FoldTitle: View {
     }
 }
 
-/// Values to switch on and off, as small pills: the ones on filled with the accent.
+/// Values to switch on and off, as small buttons: the ones on tinted with the accent.
 struct ToggleChips<Value: Hashable>: View {
     let values: [Value]
     let title: (Value) -> String
@@ -108,12 +106,7 @@ struct ToggleChips<Value: Hashable>: View {
                         if on { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
                         Text(title(value))
                     }
-                    .font(.callout.weight(on ? .semibold : .regular))
-                    .foregroundStyle(on ? Color.white : Color.primary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(Capsule().fill(on ? Color.accentColor : Color.primary.opacity(0.07)))
-                    .contentShape(Capsule())
+                    .panelButtonFace(selected: on)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(title(value))
@@ -123,7 +116,7 @@ struct ToggleChips<Value: Hashable>: View {
     }
 }
 
-/// Choices laid out in place as pills that wrap, the chosen one filled with the accent: what the page
+/// Choices laid out in place as small buttons that wrap, the chosen one tinted with the accent: what the page
 /// offers instead of a menu.
 struct ChoiceChips<Value: Hashable>: View {
     let values: [Value]
@@ -149,17 +142,11 @@ struct ChoiceChips<Value: Hashable>: View {
                             Image(nsImage: image).resizable().interpolation(.high).frame(width: 16, height: 16)
                         } else if let name = symbol(value) {
                             Image(systemName: name).font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(chosen ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.accentColor))
+                                .foregroundStyle(Color.accentColor)
                         }
                         Text(title(value)).lineLimit(1)
                     }
-                    .font(.callout.weight(chosen ? .semibold : .regular))
-                    .foregroundStyle(chosen ? Color.white : Color.primary)
-                    .padding(.horizontal, 9)
-                    .frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(chosen ? Color.accentColor : Color.primary.opacity(hovered == value ? 0.11 : 0.06)))
-                    .contentShape(Rectangle())
+                    .panelButtonFace(selected: chosen, hovering: hovered == value)
                 }
                 .buttonStyle(.plain)
                 .onHover { hovered = $0 ? value : (hovered == value ? nil : hovered) }
@@ -176,7 +163,7 @@ struct ChoiceChips<Value: Hashable>: View {
     }
 }
 
-/// Something chosen (an app, a Shortcut), as the app chips draw it: its icon and name on a soft fill.
+/// Something chosen (an app, a Shortcut), as the app chips draw it: its icon and name on a button's face.
 struct ChosenChip: View {
     let title: String
     var icon: NSImage? = nil
@@ -191,9 +178,7 @@ struct ChosenChip: View {
             }
             Text(title).lineLimit(1)
         }
-        .padding(.horizontal, 8)
-        .frame(height: 26)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .panelButtonFace()
     }
 }
 
@@ -239,10 +224,11 @@ struct EditorSectionTitle: View {
             FoldTitle(title: title, folded: folded, toggle: toggleFold)
             Spacer(minLength: 6)
             if let note = folded ? summary : trailing {
-                Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                Text(note).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
             if let count, count > 0 {
-                Text("\(count)").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(Color.accentColor)
+                Text("\(count)").font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Color.accentColor)
             }
             if let add {
                 AddPill(help: addHelp, open: adding) {
@@ -255,12 +241,14 @@ struct EditorSectionTitle: View {
     }
 }
 
-/// One row of the editor's lists, drawn as the Actions list draws its rows (a card each): its icon,
-/// what it is, its value and a bin. Click it and it opens in place, its controls under it on the same
-/// card, as the list's rows open; click it again to close it. The bin asks first, as the list's does:
-/// clicked once it grows into a red pill asking "bin?", a second click removes the row, and leaving
-/// the row shrinks it back.
+/// One row of the editor's lists, drawn as the Actions list draws its rows (a hairline between each, on
+/// one card): its icon, what it is, its value and a bin. Click it and it opens in place, its controls
+/// under it, as the list's rows open; click it again to close it. The bin asks first, as the list's
+/// does: clicked once it grows into a red pill asking "bin?", a second click removes the row, and
+/// leaving the row shrinks it back.
 struct EditorRow<Controls: View>: View {
+    /// The first row of its card, which has no hairline over it.
+    let first: Bool
     var number: Int? = nil
     let symbol: String
     let title: String
@@ -277,16 +265,17 @@ struct EditorRow<Controls: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: PanelRowMetrics.iconSpacing) {
                 if let number {
-                    Text("\(number)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.secondary)
-                        .frame(width: 16)
+                    Text("\(number)").font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: Self.numberWidth)
                 }
-                IconTile(symbol: symbol, size: 24)
-                Text(title).lineLimit(1).truncationMode(.tail)
+                PanelRowIcon(symbol)
+                Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
                 if let value, !isOpen {
-                    Text(value).font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    Text(value).foregroundStyle(.secondary).lineLimit(1).panelShortcutHint()
                 }
                 if let remove { Button {
                     if asking { asking = false; remove() }
@@ -312,9 +301,8 @@ struct EditorRow<Controls: View>: View {
                 .help(asking ? "Click again to remove" : removeHelp)
                 .accessibilityLabel(asking ? "Confirm \(removeHelp.lowercased()): \(title)" : "\(removeHelp): \(title)") }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PanelRowMetrics.horizontalInset)
             .frame(height: CardStyle.rowHeight)
-            .background(Color.primary.opacity(hovering || isOpen ? 0.04 : 0))
             .contentShape(Rectangle())
             .onTapGesture(perform: toggle)
             .onHover { inside in
@@ -327,34 +315,21 @@ struct EditorRow<Controls: View>: View {
             .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
             .accessibilityAction(named: isOpen ? "Close \(title)" : "Change \(title)", toggle)
             if isOpen {
-                Divider().padding(.leading, 10)
                 VStack(alignment: .leading, spacing: 6) { controls }
-                    .padding(10)
+                    .padding(.leading, titleInset)
+                    .padding([.trailing, .bottom], PanelRowMetrics.horizontalInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .modifier(RowCard())
-        .overlay {
-            if isOpen {
-                RoundedRectangle(cornerRadius: CardStyle.rowCorner, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.45))
-            }
-        }
+        .background(PanelRowHighlight(isVisible: hovering || isOpen))
+        .panelRowSeparator(first: first, leading: titleInset)
     }
-}
 
-/// An empty list, as the dropdown's lists say it: a line of text on a row card.
-struct EmptyNote: View {
-    let text: String
+    private static var numberWidth: CGFloat { 12 }
 
-    var body: some View {
-        Text(text)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(RowCard())
+    /// Where the row's title starts: its hairline and its controls line up with it.
+    private var titleInset: CGFloat {
+        PanelRowMetrics.separatorInset + (number == nil ? 0 : Self.numberWidth + PanelRowMetrics.iconSpacing)
     }
 }
 
@@ -365,9 +340,8 @@ struct AddChoice {
     let action: () -> Void
 }
 
-/// "+ Add" as the dropdown's section titles draw it: a small pill.
+/// "+ Add" as the dropdown's section titles draw it.
 struct AddPill: View {
-    var title = "Add"
     let help: String
     var open = false
     let action: () -> Void
@@ -375,16 +349,7 @@ struct AddPill: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 3) {
-                Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-                Text(title).font(.caption.weight(.medium))
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 8)
-            .frame(height: 20)
-            .background(Capsule().fill(Color.primary.opacity(hot || open ? 0.12 : 0.07)))
-            .contentShape(Capsule())
-            .animation(.easeOut(duration: 0.12), value: hot)
+            PanelAddLabel(isLit: hot || open)
         }
         .buttonStyle(.plain)
         .onHover { hot = $0 }
@@ -411,7 +376,7 @@ struct FormRow<Content: View>: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: FormMetric.row, alignment: .leading)
-        .overlay(alignment: .top) { if divider { Divider().padding(.leading, 10) } }
+        .panelRowSeparator(first: !divider, leading: PanelRowMetrics.horizontalInset)
     }
 }
 

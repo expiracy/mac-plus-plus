@@ -5,9 +5,9 @@ import MacsShared
 import MacsBoredCore
 
 /// The permission dropdown, hanging under System Settings: the app's icon and two numbered steps (drag
-/// the icon into the list above, then switch the app on), with a line saying it closes by itself. A
-/// spinner waits for the switch; a green tick replaces it once access is on, and the dropdown closes. The ⋯ menu holds the rare things: reopening the pane, replacing a stale
-/// entry, closing.
+/// the icon into the list above, then switch the app on), and whether it is still waiting for the
+/// switch; it closes once access is on. The ⋯ menu holds the rare things: reopening the pane,
+/// replacing a stale entry, closing.
 struct PermissionDropdownView: View {
     let grant: PermissionGrant
     let appName: String
@@ -15,52 +15,16 @@ struct PermissionDropdownView: View {
     @ObservedObject var model: PermissionGrantModel
     @State private var hovered = false
 
-    static let width: CGFloat = 420
-    private static let nub = SpeechBubbleShape.standardNub
-
     private var canDragApp: Bool { appURL.pathExtension == "app" }
 
     var body: some View {
-        HStack(spacing: 14) {
+        PermissionGuideCard(title: "Allow \(appName)", permissionName: grant.title,
+                            steps: ["Drag this icon into the list above.", "Switch \(appName) on in that list."],
+                            waiting: "Waiting for access. This closes by itself.",
+                            granted: model.granted ? "\(appName) can move your windows and see your keys." : nil) {
             appIcon
-            if model.granted {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(appName) can move your windows and see your keys").font(.headline)
-                    Text("You're all set. This closes now.").font(.callout).foregroundStyle(.secondary)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    step(1, "Drag this icon into the list above.")
-                    step(2, "Switch \(appName) on in that list.")
-                    Text("This closes by itself as soon as it's on.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 26)
-                }
-            }
-            Spacer(minLength: 0)
-            status
+        } more: {
             if !model.granted { moreMenu }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 14 + Self.nub.height)
-        .padding(.bottom, 14)
-        .frame(width: Self.width)
-        .background(SpeechBubbleShape(nub: Self.nub).fill(Color(nsColor: .windowBackgroundColor)))
-        .overlay(SpeechBubbleShape(nub: Self.nub).stroke(Color.primary.opacity(0.12), lineWidth: 1))
-        .animation(.easeInOut(duration: 0.2), value: model.granted)
-    }
-
-    private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(number)")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(.white)
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(Color.accentColor))
-            Text(text)
-                .font(.callout.weight(.medium))
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -84,21 +48,6 @@ struct PermissionDropdownView: View {
         }
     }
 
-    @ViewBuilder private var status: some View {
-        if model.granted {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 24))
-                .foregroundStyle(.green)
-                .transition(.scale.combined(with: .opacity))
-                .accessibilityLabel("Access granted")
-        } else {
-            ProgressView()
-                .controlSize(.small)
-                .help("Waiting for \(appName) to be switched on")
-                .accessibilityLabel("Waiting for access")
-        }
-    }
-
     private var moreMenu: some View {
         Menu {
             Button("Show the \(grant.title) list again", action: model.openSettings)
@@ -108,7 +57,7 @@ struct PermissionDropdownView: View {
             Button("Close", action: model.close)
         } label: {
             Image(systemName: "ellipsis.circle")
-                .font(.system(size: 17))
+                .font(.system(size: 14))
                 .foregroundStyle(.secondary)
         }
         .menuStyle(.borderlessButton)

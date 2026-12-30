@@ -32,26 +32,22 @@ struct PackEditor: View {
                 header(pack)
                 contents
             } else {
-                EmptyNote(text: "This pack is gone.")
+                PanelEmptyNote("This pack is gone.")
             }
         }
         .padding(12)
     }
 
-    /// One line, as the action editor's: the pack's mark, its name with a pencil, its switch; what it
-    /// does in a sentence under them.
+    /// A card, as the action editor's: the pack's mark, its name with a pencil, what it holds under
+    /// that, and its switch.
     private func header(_ pack: ActionPack) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Image(systemName: "shippingbox")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(pack.isEnabled ? Color.accentColor : Color.secondary)
-                    .frame(width: 16)
-                    .accessibilityHidden(true)
+        HStack(spacing: PanelRowMetrics.iconSpacing) {
+            PanelRowIcon("shippingbox", tint: pack.isEnabled ? .accentColor : .secondary)
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 3) {
                     TextField("Name", text: Binding(get: { typed ?? name }, set: { typed = $0; refused = false }))
                         .textFieldStyle(.plain)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .focused($naming)
                         .onSubmit(commitName)
                         .fixedSize()
@@ -63,18 +59,16 @@ struct PackEditor: View {
                     .help("Rename")
                     .accessibilityLabel("Rename")
                 }
-                Spacer(minLength: 4)
-                Toggle(name, isOn: Binding(get: { pack.isEnabled }, set: { _ in model.togglePack(name) }))
-                    .toggleStyle(.switch).controlSize(.small).labelsHidden()
-                    .help(pack.isEnabled ? "Turn \(name) off" : "Turn \(name) on")
+                Text(refused ? "Another pack has that name. Choose another." : sentence(pack))
+                    .font(.system(size: 10)).foregroundStyle(refused ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(height: 24)
-            Text(refused ? "Another pack has that name. Choose another." : sentence(pack))
-                .font(.caption).foregroundStyle(refused ? Color.orange : Color.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, 24)
+            Spacer(minLength: 4)
+            Toggle(name, isOn: Binding(get: { pack.isEnabled }, set: { _ in model.togglePack(name) }))
+                .toggleStyle(.switch).controlSize(.small).labelsHidden()
+                .help(pack.isEnabled ? "Turn \(name) off" : "Turn \(name) on")
         }
-        .padding(.horizontal, 4)
+        .panelCard()
         .onChange(of: naming) { _, now in if !now { commitName() } }
     }
 
@@ -90,42 +84,43 @@ struct PackEditor: View {
     /// not in it.
     private var contents: some View {
         VStack(alignment: .leading, spacing: CardStyle.rowGap) {
-            ForEach(actions, id: \.id) { action in
-                memberRow(action)
+            VStack(spacing: 0) {
+                ForEach(actions, id: \.id) { action in
+                    memberRow(action)
+                        .panelRowSeparator(first: action.id == actions.first?.id, leading: PanelRowMetrics.horizontalInset)
+                }
+                if !adding { addRow }
             }
-            if adding {
-                addChoices
-            } else {
-                addRow
-            }
+            .panelCard(padded: false)
+            if adding { addChoices }
         }
     }
 
-    /// "+ Add actions", on a dashed card where the next row would go.
+    /// "+ Add actions", the card's last row, where the next one would go.
     private var addRow: some View {
-        let shape = RoundedRectangle(cornerRadius: CardStyle.rowCorner, style: .continuous)
-        return Button { withAnimation(.easeOut(duration: 0.15)) { adding = true } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.accentColor)
+        Button { withAnimation(.easeOut(duration: 0.15)) { adding = true } } label: {
+            HStack(spacing: PanelRowMetrics.iconSpacing) {
+                Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
                 Text(actions.isEmpty ? "Add actions, or drag them onto the pack in the list" : "Add actions")
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12, weight: .semibold))
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, PanelRowMetrics.horizontalInset)
             .frame(height: CardStyle.rowHeight)
-            .contentShape(shape)
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .panelRowSeparator(first: actions.isEmpty, leading: PanelRowMetrics.horizontalInset)
     }
 
     private func memberRow(_ action: Member) -> some View {
         HStack(spacing: 8) {
             Button { action.edit() } label: {
                 HStack(spacing: 8) {
-                    Text(action.name).lineLimit(1)
+                    Text(action.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(action.start).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(action.start).foregroundStyle(.secondary).lineLimit(1).panelShortcutHint()
                     // The pencil the Actions list's rows have: the whole row opens the editor.
                     Image(systemName: "pencil").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                         .frame(width: 20)
@@ -140,7 +135,6 @@ struct PackEditor: View {
         }
         .padding(.horizontal, 10)
         .frame(height: CardStyle.rowHeight)
-        .modifier(RowCard())
         .contextMenu {
             Button("Edit", systemImage: "pencil") { action.edit() }
             Button("Take Out of Pack", systemImage: "shippingbox") { [weak model] in
@@ -168,7 +162,7 @@ struct PackEditor: View {
         let items = [new] + others
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Add to \(name)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                SectionLabel("Add to \(name)")
                 Spacer()
                 Button { withAnimation(.easeOut(duration: 0.15)) { adding = false } } label: {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
@@ -190,9 +184,8 @@ struct PackEditor: View {
                 Text("Every action is in it already.").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(RowCard())
+        .panelCard()
         .overlay(RoundedRectangle(cornerRadius: CardStyle.rowCorner, style: .continuous)
             .strokeBorder(Color.accentColor.opacity(0.45)))
     }

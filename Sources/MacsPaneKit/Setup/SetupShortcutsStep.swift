@@ -174,21 +174,22 @@ struct SetupShortcutsStep: View {
     private func suggestionRow(_ suggestion: ShortcutSuggestion) -> some View {
         let config = app.config
         let on = config.isOn(suggestion)
-        return ContentCard(padding: 8) {
-            HStack(spacing: 10) {
-                if let (boxes, box) = boxes(of: suggestion) {
-                    MacsPaneLayoutGlyph(boxes: boxes, size: CGSize(width: 34, height: 22), highlighted: box)
-                        .opacity(on ? 1 : 0.6)
-                }
-                Text(suggestion.name).font(.callout.weight(.semibold))
-                Spacer(minLength: 4)
-                keysChip(suggestion, keys: config.keys(for: suggestion), on: on)
-                Toggle(suggestion.name, isOn: Binding(get: { on }, set: { app.setSuggestion(suggestion, on: $0) }))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .labelsHidden()
+        return HStack(spacing: 10) {
+            if let (boxes, box) = boxes(of: suggestion) {
+                MacsPaneLayoutGlyph(boxes: boxes, size: CGSize(width: 34, height: 22), highlighted: box)
+                    .opacity(on ? 1 : 0.6)
             }
+            Text(suggestion.name).font(.system(size: 12.5, weight: .semibold))
+            Spacer(minLength: 4)
+            keysChip(suggestion, keys: config.keys(for: suggestion), on: on)
+            Toggle(suggestion.name, isOn: Binding(get: { on }, set: { app.setSuggestion(suggestion, on: $0) }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .labelsHidden()
         }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .onboardingChoice(selected: on)
     }
 
     /// The keys, clicked to press others: a dashed prompt while it waits.

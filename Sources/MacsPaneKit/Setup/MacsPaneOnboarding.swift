@@ -21,8 +21,6 @@ final class MacsPaneOnboarding: ObservableObject, OnboardingPart {
         shortcuts = SetupShortcutsModel(app: app)
     }
 
-    let name = "MacsPane"
-
     var steps: [OnboardingStep] {
         Step.allCases.map { step in
             step.onboardingStep { [unowned self] in AnyView(MacsPaneSetupView(model: self, step: step)) }
@@ -70,15 +68,15 @@ struct MacsPaneSetupView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 20) {
             SetupWelcomeDemo(config: app.config)
-            HStack(alignment: .top, spacing: 12) {
-                feature("rectangle.split.2x1", "Drag to the notch",
-                        "Hold a window on the notch and your layouts open. Let go on a box and the window fills it.")
-                feature("square.stack.3d.up", "Presets",
-                        "Arrange your windows once, save them as a preset, and put them all back with one click.")
-                feature("keyboard", "Shortcuts",
-                        "Give a box keys, like \(rightHalfKeys), and send the window you're in there from any app.")
+            VStack(alignment: .leading, spacing: 16) {
+                FeatureRow("rectangle.split.2x1", "Drag to the notch",
+                           "Hold a window on the notch and your layouts open. Let go on a box and the window fills it.")
+                FeatureRow("square.stack.3d.up.fill", "Presets",
+                           "Arrange your windows once, save them as a preset, and put them all back with one click.")
+                FeatureRow("keyboard", "Shortcuts",
+                           "Give a box keys, like \(rightHalfKeys), and send the window you're in there from any app.")
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .onboardingCard()
         }
     }
 
@@ -118,10 +116,12 @@ struct MacsPaneSetupView: View {
                 .font(.caption).foregroundStyle(.secondary)
             // Only once there is something to bring back: on a first run every built-in is here.
             if app.config.canRestoreBuiltInLayouts {
-                SettingCard(symbol: "arrow.counterclockwise", section: "Layout", title: "Built-in layouts",
-                                 detail: "Bring back any you deleted or changed. Your changes stay, as your own.") {
+                SettingsRow(symbol: "arrow.counterclockwise", title: "Built-in layouts",
+                            caption: "Bring back any you deleted or changed. Your changes stay, as your own.") {
                     Button("Restore") { withAnimation(NotchMotion.panel) { app.restoreBuiltInLayouts() } }
+                        .controlSize(.small)
                 }
+                .onboardingCard(padding: 12)
                 .transition(.opacity)
             }
         }
@@ -139,39 +139,22 @@ struct MacsPaneSetupView: View {
                 MacsPaneLayoutGlyph(boxes: layout.boxes, size: CGSize(width: 56, height: 35))
                     .opacity(on ? 1 : 0.55)
                 Text(layout.name)
-                    .font(.caption.weight(on ? .semibold : .regular))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .lineLimit(1)
             }
             .padding(.top, 12).padding(.bottom, 8).padding(.horizontal, 8)
             .frame(width: 88)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(on ? Color.accentColor.opacity(0.09) : Color.primary.opacity(0.035)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: on ? 2 : 1))
             .overlay(alignment: .topTrailing) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 13))
-                    .foregroundStyle(on ? Color.accentColor : Color.secondary.opacity(0.5))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(on ? Color.accentColor : Color.secondary.opacity(0.45))
                     .padding(5)
             }
-            .contentShape(Rectangle())
+            .onboardingChoice(selected: on)
         }
         .buttonStyle(.plain)
         .help(on ? "In the notch · click to take it out" : "Not in the notch · click to add it")
         .accessibilityAddTraits(on ? [.isSelected] : [])
-    }
-
-    private func feature(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        ContentCard {
-            VStack(alignment: .leading, spacing: 10) {
-                IconTile(symbol: symbol)
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Text(detail).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-        }
-        .frame(maxHeight: .infinity)
     }
 }
 
@@ -299,18 +282,18 @@ extension MacsPaneOnboarding.Step {
         switch self {
         case .welcome:
             OnboardingStep(title: "Meet MacsPane", subtitle: "Snap any window into place by dragging it to the notch.",
-                           symbol: "rectangle.split.2x1", shortTitle: "What it does", content: content)
+                           symbol: "rectangle.split.2x1", content: content)
         case .drag:
             OnboardingStep(title: "Try the drag", subtitle: "The gesture you'll use on every window, practised on samples.",
                            symbol: "hand.draw", content: content)
         case .layouts:
             OnboardingStep(title: "Choose your layouts",
                            subtitle: "The notch offers these when you hold a window on it.",
-                           symbol: "square.grid.2x2", shortTitle: "Layouts", content: content)
+                           symbol: "square.grid.2x2", content: content)
         case .shortcuts:
             OnboardingStep(title: "Keys for your windows",
                            subtitle: "Send the window you're in to a box without reaching for the mouse.",
-                           symbol: "keyboard", shortTitle: "Window keys", content: content)
+                           symbol: "keyboard", content: content)
         }
     }
 }

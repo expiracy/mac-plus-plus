@@ -31,7 +31,6 @@ final class AccessWatch: ObservableObject {
 /// mac++'s own onboarding steps before the tools' lessons: what mac++ is, and the one permission
 /// both tools need.
 final class WelcomeOnboarding: OnboardingPart {
-    let name = "mac++"
     private let access = AccessWatch()
     private let tools: [MenuTab]
     private let requestAccess: () -> Void
@@ -44,12 +43,12 @@ final class WelcomeOnboarding: OnboardingPart {
     var steps: [OnboardingStep] {
         [
             OnboardingStep(title: "Welcome to mac++", subtitle: "Two tools for your Mac, behind one icon in the menu bar.",
-                           symbol: "hand.wave", shortTitle: "Welcome") { [tools] in
-                AnyView(WelcomeStep(tools: tools.map(\.help)))
+                           symbol: "hand.wave.fill", hasBanner: true) { [tools] in
+                AnyView(WelcomeStep(tools: tools))
             },
-            OnboardingStep(title: "Allow Accessibility",
-                           subtitle: "The one permission mac++ needs, for both tools.",
-                           symbol: "lock.shield", shortTitle: "Accessibility") { [access, requestAccess] in
+            OnboardingStep(title: "Permissions",
+                           subtitle: "mac++ needs one, for both tools.",
+                           symbol: "key.horizontal.fill") { [access, requestAccess] in
                 AnyView(AccessStep(access: access, request: requestAccess))
             },
         ]
@@ -66,23 +65,19 @@ final class WelcomeOnboarding: OnboardingPart {
 
 /// The last step, after every tool's lessons: where mac++ lives, and Open at login.
 final class MenuBarOnboarding: OnboardingPart {
-    let name = "Ready"
-    private let tabs: [MenuTab]
     private let showMenu: () -> Void
     private let setOpenAtLogin: (Bool) -> Void
 
-    init(tabs: [MenuTab], showMenu: @escaping () -> Void, setOpenAtLogin: @escaping (Bool) -> Void) {
-        self.tabs = tabs
+    init(showMenu: @escaping () -> Void, setOpenAtLogin: @escaping (Bool) -> Void) {
         self.showMenu = showMenu
         self.setOpenAtLogin = setOpenAtLogin
     }
 
     var steps: [OnboardingStep] {
         [
-            OnboardingStep(title: "Find it in the menu bar",
-                           subtitle: "mac++ lives up by the clock: click its apple for everything both tools do.",
-                           symbol: "menubar.arrow.up.rectangle", shortTitle: "Menu bar") { [tabs, showMenu, setOpenAtLogin] in
-                AnyView(MenuBarStep(tabs: tabs, showMenu: showMenu, setOpenAtLogin: setOpenAtLogin))
+            OnboardingStep(title: "You're all set", subtitle: "Both tools are ready in your menu bar.",
+                           symbol: "menubar.arrow.up.rectangle", hasBanner: true) { [showMenu, setOpenAtLogin] in
+                AnyView(DoneStep(showMenu: showMenu, setOpenAtLogin: setOpenAtLogin))
             },
         ]
     }
@@ -94,41 +89,23 @@ final class MenuBarOnboarding: OnboardingPart {
 
 // MARK: - Steps
 
-/// What mac++ is: a card for each tool (its mark, name and line, from its help), then how the menu works.
+/// What mac++ is: its mark on the banner, then a line for each tool and how the menu works.
 private struct WelcomeStep: View {
-    let tools: [HelpContent]
+    let tools: [MenuTab]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(tools, id: \.name) { tool(logo: $0.logo(40), name: $0.name, line: $0.tagline) }
+        VStack(spacing: 0) {
+            OnboardingBanner(markWidth: 100, title: "mac++",
+                             line: "Two tools for your Mac, behind one icon in the menu bar.", height: 220)
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(tools, id: \.help.name) { FeatureRow($0.symbol, $0.help.name, $0.help.tagline) }
+                FeatureRow("menubar.rectangle", "One icon, one menu",
+                           "Click mac++'s apple in the menu bar. Each tool has a page of the menu: switch between them at its top, or with ⌘1 and ⌘2.")
+                FeatureRow("graduationcap.fill", "A lesson for each tool",
+                           "Next, try each tool on samples. Nothing changes on your Mac until you choose it.")
             }
-            .fixedSize(horizontal: false, vertical: true)
-            ContentCard {
-                VStack(alignment: .leading, spacing: 14) {
-                    FeatureRow("menubar.rectangle", "One icon, one menu",
-                               "Click mac++'s apple in the menu bar. Each tool has a page of the menu: switch between them at its top, or with ⌘1 and ⌘2.")
-                    FeatureRow("gearshape", "Settings and Quit belong to mac++",
-                               "At the foot of the menu: Settings, a window for the whole app and each tool, and Quit, which stops both tools.")
-                    FeatureRow("graduationcap", "A lesson for each tool",
-                               "Next, try each tool on samples. Nothing changes on your Mac until you choose it.")
-                }
-            }
-            Spacer(minLength: 0)
+            .padding(24)
         }
-    }
-
-    private func tool(logo: AnyView, name: String, line: String) -> some View {
-        ContentCard {
-            VStack(alignment: .leading, spacing: 10) {
-                logo.frame(width: 40, height: 40)
-                Text(name).font(.system(size: 15, weight: .semibold))
-                Text(line).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-        }
-        .frame(maxHeight: .infinity)
     }
 }
 
@@ -137,29 +114,26 @@ private struct AccessStep: View {
     let request: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ContentCard {
-                HStack(spacing: 13) {
-                    MacPlusPlusLogo(size: 40)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Accessibility").font(.callout.weight(.semibold))
-                        Text("MacsPane moves other apps' windows through it, and MacsBored sees keys before macOS acts on them. mac++ reads nothing else.")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("What both tools need")
+                    .font(.headline)
+                VStack(alignment: .leading, spacing: 8) {
+                    PermissionRow(name: "Accessibility", granted: access.granted) {
+                        access.asked = true
+                        request()
                     }
-                    Spacer(minLength: 14)
-                    if access.granted {
-                        Label("Granted", systemImage: "checkmark.circle.fill")
-                            .font(.callout.weight(.semibold)).foregroundStyle(.green)
-                    } else {
-                        Button("Grant Access") {
-                            access.asked = true
-                            request()
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
+                    Text("MacsPane moves other apps' windows through it, and MacsBored sees keys before macOS acts on them. mac++ reads nothing else.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Used by: MacsPane, MacsBored")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
                 }
             }
+            .onboardingCard()
+
             HStack(alignment: .top, spacing: 18) {
                 LessonStep(title: "Click Grant Access", detail: "System Settings opens at the Accessibility list.",
                            done: access.asked || access.granted)
@@ -169,106 +143,59 @@ private struct AccessStep: View {
                 LessonStep(title: "Come back here",
                            detail: "This step notices as soon as it's on.", done: access.granted)
             }
-            Label(access.granted
+            .onboardingCard()
+
+            Text(access.granted
                     ? "All set: MacsPane can move your windows and MacsBored can see your keys."
-                    : "Until it's on, dragging a window to the notch does nothing and macOS keeps every shortcut. You can grant it later from the menu.",
-                  systemImage: "info.circle")
-                .font(.caption).foregroundStyle(.secondary)
+                    : "Until it's on, dragging a window to the notch does nothing and macOS keeps every shortcut. You can grant it later from the menu.")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+                .frame(maxWidth: .infinity)
         }
     }
 }
 
-private struct MenuBarStep: View {
-    let tabs: [MenuTab]
+private struct DoneStep: View {
     let showMenu: () -> Void
     let setOpenAtLogin: (Bool) -> Void
     @State private var openAtLogin = LoginItem.isEnabled
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            LessonIntro(text: "Everything mac++ does starts from its apple.") {
-                Button("Show me", action: showMenu)
-                    .buttonStyle(.borderedProminent)
+        VStack(spacing: 0) {
+            OnboardingBanner(markWidth: 130, title: "You're all set",
+                             line: "Both tools are ready in your menu bar.", height: 300)
+
+            VStack(spacing: 10) {
+                Image(systemName: "menubar.arrow.up.rectangle")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("Click mac++'s apple, up by the clock, for everything both tools do. Settings and Help are in the same menu.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 60)
+                Button("Show Me", action: showMenu)
                     .help("Open the menu under the apple")
             }
-            HStack(alignment: .top, spacing: 22) {
-                MenuPicture(tabs: tabs)
-                VStack(alignment: .leading, spacing: 14) {
-                    FeatureRow("rectangle.split.2x1", "A page for each tool",
-                               "Its main switch, what it is doing now, and its lists. Switch at the top, or press ⌘1 and ⌘2.")
-                    FeatureRow("gearshape", "Settings", "Accessibility, Open at login and each tool's own. The ? beside a name opens its Help.")
-                    FeatureRow("power", "Quit", "Stops both tools. MacsBored gives macOS every shortcut back first.")
-                }
-            }
-            Spacer(minLength: 0)
-            SettingCard(symbol: "power", title: "Open at login",
-                        detail: "So both tools are ready whenever you are.") {
+            .padding(.top, 36)
+
+            SettingsRow(symbol: "power", title: "Open at login", caption: "So both tools are ready whenever you are.") {
                 Toggle("Open mac++ at login", isOn: Binding(get: { openAtLogin }, set: { on in
                     setOpenAtLogin(on)
                     openAtLogin = LoginItem.isEnabled
                 }))
                 .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
             }
+            .onboardingCard(padding: 12)
+            .padding(.horizontal, 28)
+            .padding(.top, 28)
+            .padding(.bottom, 20)
         }
-        .padding(.bottom, 16)
-    }
-}
-
-/// The dropdown hanging from mac++'s apple, its top part, on a strip of menu bar.
-private struct MenuPicture: View {
-    let tabs: [MenuTab]
-    @Environment(\.colorScheme) private var scheme
-    @State private var pulse = false
-    private static let size = CGSize(width: 300, height: 330)
-    private static let scale: CGFloat = 0.6
-    /// Where the apple sits along the strip, and where the dropdown's nub sits along its top.
-    private static let iconX: CGFloat = 226
-    private static let nubX: CGFloat = 300
-    private static let barHeight: CGFloat = 22
-
-    var body: some View {
-        LinearGradient(colors: scheme == .dark
-            ? [Color(red: 0.19, green: 0.21, blue: 0.26), Color(red: 0.11, green: 0.12, blue: 0.15)]
-            : [Color(red: 0.80, green: 0.85, blue: 0.91), Color(red: 0.70, green: 0.76, blue: 0.84)],
-            startPoint: .top, endPoint: .bottom)
-            .frame(width: Self.size.width, height: Self.size.height)
-            // Overlays take no part in the layout, so the menu keeps its own size and hangs from the top.
-            .overlay(alignment: .topLeading) {
-                TabbedMenuPicture(tabs: tabs, nubX: Self.nubX)
-                    .fixedSize()
-                    .scaleEffect(Self.scale, anchor: .topLeading)
-                    .offset(x: Self.iconX - Self.nubX * Self.scale, y: Self.barHeight)
-            }
-            .overlay(alignment: .top) { bar }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
-            .allowsHitTesting(false)
-            .onAppear { withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) { pulse = true } }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("mac++'s apple in the menu bar, with its menu open below it.")
-    }
-
-    private var bar: some View {
-        ZStack {
-            HStack(spacing: 10) {
-                Spacer()
-                Image(systemName: "wifi")
-                Text("9:41")
-            }
-            .padding(.horizontal, 12)
-            MacPlusPlusGlyph().frame(width: 13, height: 13)
-                .padding(4)
-                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.accentColor.opacity(0.28)))
-                .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: 2)
-                    .frame(width: 26, height: 26).scaleEffect(pulse ? 1.5 : 1).opacity(pulse ? 0 : 0.9))
-                .position(x: Self.iconX, y: Self.barHeight / 2)
-        }
-        .font(.system(size: 11))
-        .foregroundStyle(Color.primary.opacity(0.72))
-        .frame(height: Self.barHeight)
-        .background(Color.white.opacity(scheme == .dark ? 0.06 : 0.28))
     }
 }
 #endif

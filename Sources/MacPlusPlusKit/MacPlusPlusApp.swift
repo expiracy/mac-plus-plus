@@ -151,7 +151,7 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
             WelcomeOnboarding(tools: tabs, requestAccess: { [weak self] in self?.requestAccess() }),
             pane.onboarding(),
             bored.onboarding(),
-            MenuBarOnboarding(tabs: tabs, showMenu: { [weak self] in self?.menu?.show() },
+            MenuBarOnboarding(showMenu: { [weak self] in self?.menu?.show() },
                               setOpenAtLogin: { [weak self] in self?.bored.setOpenAtLogin($0) }),
         ]
         onboarding.show(parts: parts, startAt: tool.map { $0.rawValue + 1 } ?? 0)
@@ -250,7 +250,7 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
         let parts: [OnboardingPart] = [
             WelcomeOnboarding(tools: tabs, requestAccess: {}),
             pane.onboarding(), bored.onboarding(),
-            MenuBarOnboarding(tabs: tabs, showMenu: {}, setOpenAtLogin: { _ in }),
+            MenuBarOnboarding(showMenu: {}, setOpenAtLogin: { _ in }),
         ]
         let count = parts.reduce(0) { $0 + $1.steps.count }
         for index in 0..<count {

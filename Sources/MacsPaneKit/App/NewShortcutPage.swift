@@ -18,6 +18,8 @@ final class NewShortcutModel: ObservableObject {
     @Published private(set) var hint: String?
     /// What the keys will do: a layout's box (clicked on its tile) or a preset.
     @Published var target: ShortcutAction?
+    /// Presets chosen with the switch, before any is picked.
+    @Published private var presetsChosen = false
 
     init(app: MacsPaneModel) {
         self.app = app
@@ -73,6 +75,18 @@ final class NewShortcutModel: ObservableObject {
         target = .preset(id: id)
     }
 
+    /// Whether the presets show: one is picked, the switch was set to them, or there are no layouts.
+    var showsPresets: Bool {
+        if case .preset? = target { return true }
+        return presetsChosen || app.config.windows.layoutCatalog.isEmpty
+    }
+
+    /// The switch: what was picked on the other side is let go.
+    func choosePresets(_ presets: Bool) {
+        presetsChosen = presets
+        target = nil
+    }
+
     /// What the keys do now, elsewhere: adding moves them here.
     var takenFrom: String? {
         guard let keys, let owner = app.shortcutOwner(keys), owner.action != target else { return nil }
@@ -85,7 +99,7 @@ final class NewShortcutModel: ObservableObject {
         return app.config.shortcuts.first { $0.action == target && $0.shortcut != keys }?.shortcut
     }
 
-    /// What the shortcut will do, in a line above Add Shortcut.
+    /// What the shortcut will do, in a line beside Add Shortcut.
     var summary: String {
         let config = app.config
         switch target {
@@ -95,7 +109,7 @@ final class NewShortcutModel: ObservableObject {
         case .preset(let id)?:
             return "Applies \(config.presets.first { $0.id == id }?.name ?? "the preset")."
         case nil:
-            return "Click the box to send the window you're in to."
+            return showsPresets ? "Click a preset." : "Click the box the window goes to."
         }
     }
 
@@ -114,7 +128,8 @@ extension MacsPaneModel {
         let page = NewShortcutModel(app: self)
         return TabbedMenuSubpage(title: "New Shortcut", content: AnyView(NewShortcutView(model: page)),
                                  changes: page.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
-                                 keyDown: { [weak page] in page?.keyDown($0) ?? false })
+                                 keyDown: { [weak page] in page?.keyDown($0) ?? false },
+                                 bar: AnyView(NewShortcutBar(model: page)))
     }
 }
 
@@ -122,12 +137,9 @@ extension MacsPaneModel {
 
 /// The page: the keys, then what they do, every choice in view. Sending the window to a box: every
 /// layout as a small screen with its boxes numbered, and the box clicked on it. Applying a preset:
-/// every preset as a small screen with its apps, clicked to pick it. Then Add Shortcut.
+/// every preset as a small screen with its apps, clicked to pick it. `NewShortcutBar` is its foot.
 struct NewShortcutView: View {
     @ObservedObject var model: NewShortcutModel
-    @Environment(\.closePage) private var closePage
-    /// Presets chosen with the switch, before any is picked.
-    @State private var presetsChosen = false
 
     /// A layout's or preset's tile: three to a row across the page.
     private static let tile = CGSize(width: 100, height: 62)
@@ -135,48 +147,34 @@ struct NewShortcutView: View {
 
     var body: some View {
         let config = model.app.config
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                title("Keys")
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel("Keys").padding(.horizontal, 4)
                 KeysField(model: model).panelCard(padded: false)
                 if let keysNote {
-                    Text(keysNote).font(.caption).foregroundStyle(.secondary)
+                    Text(keysNote).font(.system(size: 10)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
                 }
             }
-            if config.windows.layoutCatalog.isEmpty && config.presets.isEmpty {
-                Text("No layouts or presets yet.").font(.callout).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        title("What they do")
-                        Spacer(minLength: 6)
-                        Picker("What they do", selection: Binding(get: { showsPresets }, set: choosePresets)) {
-                            Text("Send to a box").tag(false)
-                            Text("Apply a preset").tag(true)
-                        }
-                        .pickerStyle(.segmented).controlSize(.small).labelsHidden().fixedSize()
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    SectionLabel("What they do")
+                    Spacer(minLength: 6)
+                    Picker("What they do", selection: Binding(get: { model.showsPresets }, set: model.choosePresets)) {
+                        Text("Send to a box").tag(false)
+                        Text("Apply a preset").tag(true)
                     }
-                    if showsPresets { presetTiles(config) } else { layoutTiles(config) }
+                    .pickerStyle(.segmented).controlSize(.small).labelsHidden().fixedSize()
                 }
-            }
-            Text(model.target == nil
-                 ? (showsPresets ? "Click a preset." : "Click the box the window goes to.")
-                 : model.summary + (model.replacing.map { " Replaces \($0.displayName)." } ?? ""))
-                .font(.caption).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-            HStack {
-                Spacer()
-                Button("Cancel") { leave() }
-                Button("Add Shortcut") {
-                    model.add()
-                    leave()
+                .padding(.horizontal, 4)
+                if config.windows.layoutCatalog.isEmpty && config.presets.isEmpty {
+                    PanelEmptyNote("No layouts or presets yet.")
+                } else if model.showsPresets {
+                    presetTiles(config)
+                } else {
+                    layoutTiles(config)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.canAdd)
             }
         }
         .padding(12)
@@ -184,25 +182,7 @@ struct NewShortcutView: View {
         .onDisappear { model.stopRecording() }
     }
 
-    private func title(_ text: String) -> some View {
-        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.primary.opacity(0.8))
-            .padding(.horizontal, 4)
-            .accessibilityAddTraits(.isHeader)
-    }
-
     // MARK: Choosing
-
-    /// Whether the presets show: one is picked, the switch was set to them, or there are no layouts.
-    private var showsPresets: Bool {
-        if case .preset? = model.target { return true }
-        return presetsChosen || model.app.config.windows.layoutCatalog.isEmpty
-    }
-
-    /// The switch: what was picked on the other side is let go.
-    private func choosePresets(_ presets: Bool) {
-        presetsChosen = presets
-        model.target = nil
-    }
 
     /// Every layout as a small screen, its boxes numbered: clicking a box picks it.
     private func layoutTiles(_ config: MacsPaneConfig) -> some View {
@@ -218,15 +198,14 @@ struct NewShortcutView: View {
                 }
             }
         }
+        .panelCard()
     }
 
     /// Every preset as a small screen with its apps: clicking one picks it.
     @ViewBuilder
     private func presetTiles(_ config: MacsPaneConfig) -> some View {
         if config.presets.isEmpty {
-            Text("No presets yet. Save one with Add beside Presets on MacsPane's page.")
-                .font(.callout).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 44)
+            PanelEmptyNote("No presets yet. Save one with Add beside Presets on MacsPane's page.")
         } else {
             LazyVGrid(columns: Self.columns, spacing: 10) {
                 ForEach(config.presets, id: \.id) { preset in
@@ -247,24 +226,46 @@ struct NewShortcutView: View {
                     .accessibilityAddTraits(picked ? .isSelected : [])
                 }
             }
+            .panelCard()
         }
     }
 
     private func name(_ text: String, picked: Bool) -> some View {
-        Text(text).font(.caption.weight(picked ? .semibold : .regular))
+        Text(text).font(.system(size: 10, weight: picked ? .semibold : .medium))
             .foregroundStyle(picked ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
             .lineLimit(1)
-    }
-
-    private func leave() {
-        model.stopRecording()
-        closePage?()
     }
 
     private var keysNote: String? {
         if let hint = model.hint { return hint }
         if let from = model.takenFrom { return "Now on \(from): adding moves it here." }
         return nil
+    }
+}
+
+/// The page's bar, kept in view under it: what the shortcut will do, Cancel and Add Shortcut.
+struct NewShortcutBar: View {
+    @ObservedObject var model: NewShortcutModel
+    @Environment(\.closePage) private var closePage
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(model.summary + (model.replacing.map { " Replaces \($0.displayName)." } ?? ""))
+                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Spacer(minLength: 8)
+            Button("Cancel") { leave() }
+            Button("Add Shortcut") {
+                model.add()
+                leave()
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!model.canAdd)
+        }
+    }
+
+    private func leave() {
+        model.stopRecording()
+        closePage?()
     }
 }
 

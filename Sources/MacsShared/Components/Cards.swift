@@ -32,29 +32,6 @@ public struct SectionLabel: View {
     }
 }
 
-/// An SF Symbol in a tint, on a rounded square of the same tint, faint: the icon every card and row
-/// leads with.
-public struct IconTile: View {
-    let symbol: String
-    var tint: Color
-    var size: CGFloat
-
-    public init(symbol: String, tint: Color = .accentColor, size: CGFloat = 34) {
-        self.symbol = symbol
-        self.tint = tint
-        self.size = size
-    }
-
-    public var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.46, weight: .semibold))
-            .foregroundStyle(tint)
-            .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).fill(tint.opacity(0.13)))
-            .accessibilityHidden(true)
-    }
-}
-
 /// The ? beside a name that opens its Help: quiet until the pointer is on it.
 public struct HelpButton: View {
     let subject: String
@@ -90,25 +67,6 @@ extension EnvironmentValues {
     @Entry public var stepAway: (() -> Void) -> Void = { $0() }
 }
 
-/// A rounded, faintly filled panel around its content, padded.
-public struct ContentCard<Content: View>: View {
-    var padding: CGFloat
-    let content: Content
-
-    public init(padding: CGFloat = 16, @ViewBuilder content: () -> Content) {
-        self.padding = padding
-        self.content = content()
-    }
-
-    public var body: some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous).fill(CardStyle.fill))
-            .overlay(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous).strokeBorder(CardStyle.stroke))
-    }
-}
-
 /// A small title, with anything at its end (a switch for them all), over a rounded panel of rows (the rows draw their own padding and hairlines).
 public struct TitledCard<Content: View>: View {
     let title: String
@@ -133,89 +91,6 @@ public struct TitledCard<Content: View>: View {
                 .background(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous).fill(CardStyle.fill))
                 .overlay(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous).strokeBorder(CardStyle.stroke))
                 .clipShape(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous))
-        }
-    }
-}
-
-/// One setting on a card: its icon, its name (after the part it belongs to, if given) and a line on
-/// what it does, then its control at the right.
-public struct SettingCard<Control: View>: View {
-    let symbol: String
-    let section: String?
-    let title: String
-    let detail: String
-    let control: Control
-
-    public init(symbol: String, section: String? = nil, title: String, detail: String,
-                @ViewBuilder control: () -> Control) {
-        self.symbol = symbol
-        self.section = section
-        self.title = title
-        self.detail = detail
-        self.control = control()
-    }
-
-    public var body: some View {
-        ContentCard(padding: 10) {
-            SettingRow(symbol: symbol, title: section.map { "\($0) · \(title)" } ?? title, detail: detail) { control }
-        }
-    }
-}
-
-/// A setting's line inside a card that holds several: icon, name, a line on what it does, control.
-public struct SettingRow<Control: View>: View {
-    let symbol: String
-    let title: String
-    let detail: String?
-    let control: Control
-
-    public init(symbol: String, title: String, detail: String? = nil, @ViewBuilder control: () -> Control) {
-        self.symbol = symbol
-        self.title = title
-        self.detail = detail
-        self.control = control()
-    }
-
-    public var body: some View {
-        HStack(spacing: 10) {
-            IconTile(symbol: symbol, tint: .secondary, size: 24)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.callout.weight(.semibold))
-                if let detail {
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 8)
-            control
-                .toggleStyle(.switch)
-                .controlSize(.small)
-        }
-        .frame(minHeight: 30)
-    }
-}
-
-/// A feature in a few words: its tile, its name and a line or two on it.
-public struct FeatureRow: View {
-    let symbol: String
-    let title: String
-    let detail: String
-
-    public init(_ symbol: String, _ title: String, _ detail: String) {
-        self.symbol = symbol
-        self.title = title
-        self.detail = detail
-    }
-
-    public var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            IconTile(symbol: symbol, size: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.callout.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
         }
     }
 }
@@ -273,21 +148,6 @@ public struct LessonStep: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(done ? "Done" : "Not yet")
     }
-}
-
-/// The system sidebar material, so a window's side list reads like every other Mac window's.
-public struct SidebarMaterial: NSViewRepresentable {
-    public init() {}
-
-    public func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .sidebar
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-        return view
-    }
-
-    public func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 /// App icons by bundle identifier, looked up once.

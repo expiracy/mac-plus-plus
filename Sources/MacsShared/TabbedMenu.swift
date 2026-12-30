@@ -545,26 +545,11 @@ struct TabbedMenuView: View {
         model.stack.count > 1 ? model.stack[model.stack.count - 2].title : model.current.shownTitle
     }
 
-    /// The app-wide problem, drawn as a page's warnings are: orange, with its one fix.
+    /// The app-wide problem, drawn as a page's warnings are, with its one fix.
     private func bannerCard(_ banner: TabbedMenuBanner) -> some View {
-        HStack(spacing: 10) {
-            IconTile(symbol: "exclamationmark.triangle.fill", tint: .orange, size: 24)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(banner.title).font(.system(size: 12, weight: .semibold))
-                if let detail = banner.detail {
-                    Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 6)
-            Button(banner.actionTitle) { if !model.picture { model.actions.fixBanner() } }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
-                .controlSize(.small)
+        PanelAttentionRow(title: banner.title, caption: banner.detail, buttonTitle: banner.actionTitle) {
+            if !model.picture { model.actions.fixBanner() }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous).fill(Color.orange.opacity(0.1)))
-        .overlay(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous).strokeBorder(Color.orange.opacity(0.3)))
     }
 
     /// The whole app's buttons: Settings (its own window) and Quit.
@@ -578,28 +563,6 @@ struct TabbedMenuView: View {
             }
         }
         .padding([.horizontal, .bottom], Metric.edge)
-    }
-}
-
-/// The dropdown as a picture, for onboarding's menu-bar step: `tabs` with the page at `selected`
-/// showing and its nub at `nubX`. Nothing in it acts or is remembered.
-public struct TabbedMenuPicture: View {
-    @StateObject private var model: TabbedMenuModel
-
-    public init(tabs: [MenuTab], selected: Int = 0, nubX: CGFloat? = nil, banner: TabbedMenuBanner? = nil) {
-        _model = StateObject(wrappedValue: {
-            var actions = TabbedMenuActions.inert
-            actions.banner = { banner }
-            let model = TabbedMenuModel(tabs: tabs, actions: actions)
-            model.picture = true
-            model.selected = selected
-            model.nubX = nubX
-            return model
-        }())
-    }
-
-    public var body: some View {
-        TabbedMenuView(model: model)
     }
 }
 

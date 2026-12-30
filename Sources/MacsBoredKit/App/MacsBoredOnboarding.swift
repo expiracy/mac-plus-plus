@@ -12,15 +12,6 @@ final class MacsBoredOnboarding: ObservableObject, OnboardingPart {
     enum Step: Int, CaseIterable {
         case welcome, passthrough, trigger, apps
 
-        var sidebar: String {
-            switch self {
-            case .welcome: "What it does"
-            case .passthrough: "Try passthrough"
-            case .trigger: "Try a trigger"
-            case .apps: "Choose your apps"
-            }
-        }
-
         var title: String {
             switch self {
             case .welcome: "Meet MacsBored"
@@ -62,11 +53,9 @@ final class MacsBoredOnboarding: ObservableObject, OnboardingPart {
         KnownPassthroughApps.all.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleID) != nil }
     }
 
-    let name = "MacsBored"
-
     var steps: [OnboardingStep] {
         Step.allCases.map { step in
-            OnboardingStep(title: step.title, subtitle: step.subtitle, symbol: step.symbol, shortTitle: step.sidebar) {
+            OnboardingStep(title: step.title, subtitle: step.subtitle, symbol: step.symbol) {
                 [unowned self] in AnyView(MacsBoredSetupView(part: self, model: self.model, step: step))
             }
         }
@@ -108,67 +97,56 @@ struct MacsBoredSetupView: View {
     // MARK: - Steps
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ContentCard {
-                VStack(alignment: .leading, spacing: 16) {
-                    explainer("arrow.right.to.line", "Pass shortcuts to a remote session",
-                              "In Windows App, Citrix or a virtual machine, ⌘⇥, Spotlight and the rest go to the other computer, not your Mac.")
-                    explainer("keyboard", "Give a key a job with a trigger",
-                              "Remap keys, open an app, a link or a file, run a Shortcut, or pass just some keys to the app in front.")
-                    explainer("menubar.rectangle", "Everything else is in the menu bar",
-                              "Pausing, your passthrough apps and triggers are on MacsBored's page under the mac++ icon.")
-                    explainer("doc.text", "Or set it all up from a file",
-                              "Every setting is in one JSON file that MacsBored reloads the moment it changes, so you, a script or an AI agent can edit it.")
-                }
-            }
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 16) {
+            FeatureRow("arrow.right.to.line", "Pass shortcuts to a remote session",
+                       "In Windows App, Citrix or a virtual machine, ⌘⇥, Spotlight and the rest go to the other computer, not your Mac.")
+            FeatureRow("keyboard", "Give a key a job with a trigger",
+                       "Remap keys, open an app, a link or a file, run a Shortcut, or pass just some keys to the app in front.")
+            FeatureRow("menubar.rectangle", "Everything else is in the menu bar",
+                       "Pausing, your passthrough apps and triggers are on MacsBored's page under the mac++ icon.")
+            FeatureRow("doc.text", "Or set it all up from a file",
+                       "Every setting is in one JSON file that MacsBored reloads the moment it changes, so you, a script or an AI agent can edit it.")
         }
+        .onboardingCard()
     }
 
     private var apps: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(part.picked.count == 1 ? "1 app gets the shortcuts" : "\(part.picked.count) apps get the shortcuts")
-                .font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                sectionHeading("Remote-desktop apps")
+                Spacer()
+                Text("\(part.picked.count) of \(installed.count)")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel("\(part.picked.count) of \(installed.count) get the shortcuts")
+            }
             if installed.isEmpty {
                 Text("No remote-desktop app is installed yet. Add one later with the + beside Passthrough in the menu bar.")
                     .font(.callout).foregroundStyle(.secondary)
+                    .onboardingCard()
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
-                ForEach(installed) { app in appCard(app, on: part.picked.contains(app.bundleID)) }
+            ForEach(installed) { app in
+                let on = part.picked.contains(app.bundleID)
+                FeatureCard(title: app.name,
+                            caption: on ? "Gets macOS's shortcuts while it's in front." : "macOS keeps its shortcuts.",
+                            selected: on) {
+                    if on { part.picked.remove(app.bundleID) } else { part.picked.insert(app.bundleID) }
+                } icon: {
+                    if let icon = AppIcons.icon(bundleID: app.bundleID) {
+                        Image(nsImage: icon).resizable()
+                    }
+                }
             }
-            Spacer(minLength: 0)
         }
-        .padding(.bottom, 16)
     }
 
-    private func appCard(_ app: AppRef, on: Bool) -> some View {
-        Button {
-            if on { part.picked.remove(app.bundleID) } else { part.picked.insert(app.bundleID) }
-        } label: {
-            VStack(spacing: 10) {
-                if let icon = AppIcons.icon(bundleID: app.bundleID) {
-                    Image(nsImage: icon).resizable().frame(width: 44, height: 44)
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Color.accentColor : .secondary)
-                    Text(app.name).lineLimit(1)
-                }
-                .font(.callout)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(on ? Color.accentColor.opacity(0.1) : Color.primary.opacity(0.035)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: on ? 1.5 : 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? [.isSelected] : [])
-    }
-
-    private func explainer(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        FeatureRow(symbol, title, detail)
+    private func sectionHeading(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.secondary)
+            .tracking(1)
+            .accessibilityLabel(text)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -203,8 +181,8 @@ private struct LessonDesktop<Content: View>: View {
             .allowsHitTesting(false)
         }
         .frame(height: 280)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
     }
 }
 
@@ -320,7 +298,6 @@ private struct PassthroughLesson: View {
                 LessonStep(title: "Click the desktop beside it", detail: "Back on your Mac, every shortcut works as usual.", done: left)
             }
             Text(status).font(.caption).foregroundStyle(.secondary)
-            Spacer(minLength: 0)
         }
         .animation(.snappy(duration: 0.2), value: shown)
         .animation(.snappy(duration: 0.2), value: remoteInFront)
@@ -520,7 +497,6 @@ private struct TriggerLesson: View {
                 LessonStep(title: "⌃⌥E remaps keys", detail: "It presses ⌃⌘Space for you, which opens the emoji picker.", done: done.contains(.emoji))
             }
             Text(status).font(.caption).foregroundStyle(.secondary)
-            Spacer(minLength: 0)
         }
         .animation(.snappy(duration: 0.25), value: shown)
         .modifier(KeyCatcher { keys in

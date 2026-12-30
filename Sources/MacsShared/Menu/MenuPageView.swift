@@ -105,11 +105,11 @@ public struct MenuPageView: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(entry.peek.enumerated()), id: \.offset) { _, section in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(section.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    SectionLabel(section.title)
                     PeekChips(spacing: 4) {
                         ForEach(Array(section.items.enumerated()), id: \.offset) { index, item in
                             Text(section.numbered ? "\(index + 1)  \(item)" : item)
-                                .font(.callout)
+                                .font(.system(size: 11, weight: .medium))
                                 .lineLimit(1)
                                 .foregroundStyle(section.numbered ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary))
                                 .padding(.horizontal, 7)
@@ -136,20 +136,19 @@ public struct MenuPageView: View {
         VStack(spacing: 0) {
             ForEach(Array(entry.submenu.enumerated()), id: \.element.id) { index, item in
                 Button { model.run(item) } label: {
-                    HStack(spacing: 10) {
-                        IconTile(symbol: item.symbol ?? "circle", tint: .accentColor, size: Metric.tile)
-                        Text(item.title).lineLimit(1)
+                    HStack(spacing: PanelRowMetrics.iconSpacing) {
+                        PanelRowIcon(item.symbol ?? "circle")
+                        Text(item.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8)
                     .frame(height: Metric.row - 4)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.primary.opacity(hoveredRow == item.id ? 0.06 : 0)))
+                    .background(PanelRowHighlight(isVisible: hoveredRow == item.id))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .onHover { hover(item, $0) }
-                .overlay(alignment: .top) { if index > 0 { Divider().padding(.horizontal, 8) } }
+                .panelRowSeparator(first: index == 0, leading: 8 + PanelRowMetrics.iconWidth + PanelRowMetrics.iconSpacing)
             }
         }
         .padding(6)
@@ -158,7 +157,7 @@ public struct MenuPageView: View {
         .background(SpeechBubbleShape(nubX: nubX, corner: Metric.corner, pointsDown: up)
             .fill(Color(nsColor: .windowBackgroundColor)))
         .overlay(SpeechBubbleShape(nubX: nubX, corner: Metric.corner, pointsDown: up)
-            .stroke(Color.primary.opacity(0.12), lineWidth: 1))
+            .stroke(PanelSurface.outline, lineWidth: 1))
         .compositingGroup()
         .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         .accessibilityElement(children: .contain)
@@ -178,11 +177,7 @@ public struct MenuPageView: View {
         let name = model.brand.feature ?? model.brand.name
         let line = isOn == false ? "Off" : content.liveFact ?? primary?.title
         return HStack(spacing: PanelRowMetrics.iconSpacing) {
-            Image(systemName: model.brand.symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(isOn == false ? Color.secondary : Color.accentColor)
-                .frame(width: PanelRowMetrics.iconWidth)
-                .accessibilityHidden(true)
+            PanelRowIcon(model.brand.symbol, tint: isOn == false ? .secondary : .accentColor)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(name).font(.system(size: 12, weight: .semibold))
@@ -221,21 +216,21 @@ public struct MenuPageView: View {
     private func liveCard(_ live: [MenuEntry]) -> some View {
         TitledCard(model.brand.liveTitle) {
             if live.isEmpty, let empty = model.brand.emptyLive {
-                Text(empty).font(.callout).foregroundStyle(.secondary)
+                Text(empty).font(.system(size: 11)).foregroundStyle(.secondary)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
             }
             ForEach(live) { entry in
                 if case let .live(fact, actionTitle, accent) = entry.kind {
-                    HStack(spacing: 10) {
+                    HStack(spacing: PanelRowMetrics.iconSpacing) {
                         if case let .appIcon(image) = entry.leading {
-                            Image(nsImage: image).resizable().interpolation(.high).frame(width: 30, height: 30)
+                            Image(nsImage: image).resizable().interpolation(.high).frame(width: 26, height: 26)
                         } else {
-                            IconTile(symbol: entry.symbol ?? "clock", tint: accent ? .accentColor : .secondary, size: 30)
+                            PanelRowIcon(entry.symbol ?? "clock", tint: accent ? .accentColor : .secondary)
                         }
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(entry.title).font(.headline).lineLimit(1)
+                            Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                             if !fact.isEmpty {
-                                Text(fact).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                                Text(fact).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
                         Spacer(minLength: 6)
@@ -254,23 +249,11 @@ public struct MenuPageView: View {
         }
     }
 
-    /// A feature that can't run yet: the reason, and the one click that fixes it, on an orange card.
+    /// A feature that can't run yet: the reason, and the one click that fixes it.
     private func warningCard(_ entry: MenuEntry) -> some View {
-        HStack(spacing: 10) {
-            IconTile(symbol: "exclamationmark.triangle.fill", tint: .orange, size: Metric.tile)
-            Text(entry.title).font(.callout.weight(.medium)).lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 6)
-            if case let .warning(actionTitle) = entry.kind, let actionTitle {
-                Button(actionTitle) { model.run(entry) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
-                    .controlSize(.small)
-            }
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: Metric.corner, style: .continuous).fill(Color.orange.opacity(0.1)))
-        .overlay(RoundedRectangle(cornerRadius: Metric.corner, style: .continuous).strokeBorder(Color.orange.opacity(0.3)))
+        var button: String?
+        if case let .warning(actionTitle) = entry.kind { button = actionTitle }
+        return PanelAttentionRow(title: entry.title, caption: nil, buttonTitle: button) { model.run(entry) }
     }
 
     /// A titled list: its rows in a card (scrolling inside it once there are more than fit), or its
@@ -278,12 +261,7 @@ public struct MenuPageView: View {
     private func groupCard(_ group: MenuGroup) -> some View {
         section(group.title, count: group.rows.count, tally: tally(group.rows), add: group.add) {
             if group.rows.isEmpty, let empty = group.empty {
-                Text(empty)
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .modifier(RowCard())
+                PanelEmptyNote(empty)
             } else if lines(group.rows) > group.visibleRows ?? Metric.visibleRows {
                 ScrollViewReader { proxy in
                     let fades = !atFoot.contains(group.id)
@@ -389,14 +367,8 @@ public struct MenuPageView: View {
         }
         .background(PanelRowHighlight(isVisible: open || hoveredRow == entry.id && !lifted))
         .modifier(LiftedRow(lifted: lifted))
-        .overlay(alignment: .top) {
-            if !first, !dragging {
-                Divider()
-                    .padding(.leading, entry.hasIcon ? PanelRowMetrics.separatorInset : PanelRowMetrics.horizontalInset)
-                    .padding(.trailing, PanelRowMetrics.horizontalInset)
-                    .accessibilityHidden(true)
-            }
-        }
+        .panelRowSeparator(first: first || dragging,
+                           leading: entry.hasIcon ? PanelRowMetrics.separatorInset : PanelRowMetrics.horizontalInset)
         .id(entry.id)
         .modifier(PackDraggable(id: entry.dragID, title: entry.title))
         .offset(y: rowOffset(index, count: count, dragging: dragging))
@@ -466,7 +438,7 @@ public struct MenuPageView: View {
             if !folded {
                 if pack.rows.isEmpty {
                     Text(pack.empty)
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 6).padding(.bottom, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -773,9 +745,9 @@ public struct MenuPageView: View {
         }
     }
 
-    /// "+ Add" at the end of a section's title, on a grey capsule like the Back button's: it opens the
-    /// section, then makes a new row (or opens its choices, in a bubble hanging from it). The capsule
-    /// deepens under the pointer and while its choices are open.
+    /// "+ Add" at the end of a section's title, on the panel's button face: it opens the section, then makes
+    /// a new row (or opens its choices, in a bubble hanging from it). It deepens under the pointer and
+    /// while its choices are open.
     @ViewBuilder
     private func addButton(_ add: MenuEntry, section title: String, count: Int, folded: Bool) -> some View {
         let hot = hoveredAdd == add.id || model.openSubmenu == add.id
@@ -784,16 +756,7 @@ public struct MenuPageView: View {
             if add.submenu.isEmpty { model.run(add) }
             else { withAnimation(.bouncy(duration: 0.25)) { model.toggleSubmenu(add) } }
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-                Text("Add").font(.caption.weight(.medium))
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 8)
-            .frame(height: 20)
-            .background(Capsule().fill(Color.primary.opacity(hot ? 0.12 : 0.07)))
-            .contentShape(Capsule())
-            .animation(.easeOut(duration: 0.12), value: hot)
+            PanelAddLabel(isLit: hot)
         }
         .buttonStyle(.plain)
         .onHover { inside in hoveredAdd = inside ? add.id : (hoveredAdd == add.id ? nil : hoveredAdd) }
@@ -847,11 +810,7 @@ public struct MenuPageView: View {
                 .frame(width: Metric.tile, height: Metric.tile)
                 .frame(width: Metric.tile + 2)
         case .symbol:
-            Image(systemName: entry.symbol ?? "circle")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: PanelRowMetrics.iconWidth)
-                .accessibilityHidden(true)
+            PanelRowIcon(entry.symbol ?? "circle", tint: tint)
         case .none:
             EmptyView()
         }
@@ -900,16 +859,35 @@ private struct LiftedRow: ViewModifier {
     }
 }
 
-/// A row drawn as a card of its own, as the editors' triggers and steps are.
-public struct RowCard: ViewModifier {
-    public init() {}
+/// "+ Add" at the end of a section's title.
+public struct PanelAddLabel: View {
+    let isLit: Bool
 
-    public func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: CardStyle.rowCorner, style: .continuous)
-        content
-            .clipShape(shape)
-            .background(shape.fill(CardStyle.fill))
-            .overlay(shape.strokeBorder(CardStyle.stroke, lineWidth: 0.7))
+    public init(isLit: Bool) { self.isLit = isLit }
+
+    public var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+            Text("Add")
+        }
+        .panelButtonFace(hovering: isLit, height: 20)
+        .animation(.easeOut(duration: 0.12), value: isLit)
+    }
+}
+
+/// An empty list: a line of text on a card.
+public struct PanelEmptyNote: View {
+    let text: String
+
+    public init(_ text: String) { self.text = text }
+
+    public var body: some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .panelCard()
     }
 }
 

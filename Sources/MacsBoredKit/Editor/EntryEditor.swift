@@ -4,11 +4,12 @@ import AppKit
 import SwiftUI
 import MacsBoredCore
 
-/// The one editor, for every action, as a page of the dropdown, drawn as the Actions list is: a line
-/// with its name, its switch and what it does in a sentence; then TRIGGERS, STEPS and WHERE AND
-/// WHEN, each a list of row cards with + Add on the heading (its kinds as pills where the new row
-/// will go), a row opening in place to its controls when clicked. Every section folds to its title. "An app is in front" is passthrough: on its own, with the app's settings in place of
-/// steps.
+/// The one editor, for every action, as a page of the dropdown, drawn as the Actions list is: a card
+/// with its name, its switch, what it does in a sentence, its packs and its notification; then
+/// TRIGGERS, STEPS and WHERE AND WHEN, each a card of rows with + Add on the heading (its kinds as
+/// buttons where the new row will go), a row opening in place to its controls when clicked. Every
+/// section folds to its title. "An app is in front" is passthrough: on its own, with the app's settings
+/// in place of steps.
 struct EntryEditor: View {
     @ObservedObject var state: EntryEditorState
     @ObservedObject var model: MacsBoredModel
@@ -51,7 +52,7 @@ struct EntryEditor: View {
     private var passing: Bool { draft.steps.map(\.kind) == [.passThrough] }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             headerCard
             triggersSection
             if draft.isPassthroughApp {
@@ -93,39 +94,36 @@ struct EntryEditor: View {
 
     // MARK: - The card at the top
 
-    /// As the Actions page's own header, one line with no card: the bolt (in the accent while the
-    /// action is on), its name (typed in place; it follows what it does until you give one) and its
-    /// switch, with what it does in a sentence under them.
+    /// As the Actions page's own header: the bolt (in the accent while the action is on), its name
+    /// (typed in place; it follows what it does until you give one) and its switch, with what it does
+    /// in a sentence under the name; then its packs and whether it notifies, as rows of the same card.
     private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Image(systemName: "bolt")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(draft.isEnabled ? Color.accentColor : Color.secondary)
-                    .frame(width: 16)
-                    .accessibilityHidden(true)
-                nameField
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: PanelRowMetrics.iconSpacing) {
+                PanelRowIcon("bolt", tint: draft.isEnabled ? .accentColor : .secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    nameField
+                    Text(draft.sentence ?? "Add what starts it and what it does.")
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle(draft.name, isOn: $state.draft.isEnabled)
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .labelsHidden()
                     .help(draft.isEnabled ? "Turn \(draft.name) off" : "Turn \(draft.name) on")
             }
-            .frame(height: 24)
-            Text(draft.sentence ?? "Add what starts it and what it does.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, 24)
+            .padding(PanelRowMetrics.horizontalInset)
             packChips
-                .padding(.leading, 24)
-                .padding(.top, 8)
+                .padding(.leading, PanelRowMetrics.separatorInset)
+                .padding([.trailing, .vertical], PanelRowMetrics.horizontalInset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .panelRowSeparator(first: false)
             if !draft.isPassthroughApp {
-                notifyLine
-                    .padding(.leading, 24)
-                    .padding(.top, 8)
+                notifyLine.panelRowSeparator(first: false)
             }
         }
-        .padding(.horizontal, 4)
+        .panelCard(padded: false)
     }
 
     /// The name, typed in place, drawn as a title with a pencil after it: the name it would follow
@@ -134,7 +132,7 @@ struct EntryEditor: View {
     private var nameField: some View {
         let unnamed = draft.customName.isEmpty
         let shown = unnamed ? draft.suggestedName : draft.customName
-        let font = Font.system(size: 13, weight: .semibold)
+        let font = Font.system(size: 12, weight: .semibold)
         return HStack(spacing: 3) {
             // Sized by the name it shows, with room for the caret; the field over it.
             Text(shown + " ").font(font).lineLimit(1).hidden()
@@ -227,13 +225,11 @@ struct EntryEditor: View {
 
     /// + New, or, once clicked, the new pack's name being typed, in a pill of the same size.
     @ViewBuilder private func newPackChip(_ names: [String]) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         if let typed = newPackName {
             HStack(spacing: 5) {
                 Image(systemName: "shippingbox").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.accentColor)
                 TextField("Pack name", text: Binding(get: { typed }, set: { newPackName = $0 }))
                     .textFieldStyle(.plain)
-                    .font(.callout)
                     .frame(width: 110)
                     .focused($newPackFocused)
                     .onSubmit {
@@ -249,10 +245,8 @@ struct EntryEditor: View {
                         if !focused, (newPackName ?? "").trimmingCharacters(in: .whitespaces).isEmpty { newPackName = nil }
                     }
             }
-            .padding(.horizontal, 9)
-            .frame(height: 26)
-            .background(shape.fill(Color(nsColor: .textBackgroundColor)))
-            .overlay(shape.strokeBorder(Color.accentColor.opacity(0.7)))
+            .panelButtonFace()
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.accentColor.opacity(0.7)))
         } else {
             Button {
                 newPackName = ""
@@ -262,11 +256,7 @@ struct EntryEditor: View {
                     Image(systemName: "plus").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.accentColor)
                     Text("New")
                 }
-                .font(.callout)
-                .padding(.horizontal, 9)
-                .frame(height: 26)
-                .background(shape.fill(Color.primary.opacity(0.06)))
-                .contentShape(shape)
+                .panelButtonFace()
             }
             .buttonStyle(.plain)
             .help("Put it in a new pack")
@@ -275,26 +265,22 @@ struct EntryEditor: View {
 
     // MARK: - When it runs
 
-    /// What happens around the action as it runs: a notification with its name and what it did.
-    /// Whether it shows a notification when it runs: a line of the header's own, under the packs,
-    /// its switch under the action's.
+    /// Whether it shows a notification, with its name and what it did, when it runs: a row of the
+    /// header's own card, its switch under the action's.
     private var notifyLine: some View {
-        HStack(spacing: 6) {
-            Image(systemName: draft.notifies ? "bell.fill" : "bell")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(draft.notifies ? Color.accentColor : Color.secondary)
-                .frame(width: 14)
-                .accessibilityHidden(true)
-            Text("Notify me when it runs").font(.callout).lineLimit(1)
+        HStack(spacing: PanelRowMetrics.iconSpacing) {
+            PanelRowIcon(draft.notifies ? "bell.fill" : "bell", tint: draft.notifies ? .accentColor : .secondary)
+            Text("Notify me when it runs").font(.system(size: 12, weight: .semibold)).lineLimit(1)
             Spacer(minLength: 4)
             Toggle("Notify me when it runs", isOn: Binding(get: { draft.notifies }, set: { on in
                 state.draft.notifies = on
                 if on { RunNotices.ask() }
             }))
-            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+            .toggleStyle(.switch).controlSize(.small).labelsHidden()
             .help("Show a notification with its name and what it did, each time it runs")
         }
-        .frame(height: 22)
+        .padding(.horizontal, PanelRowMetrics.horizontalInset)
+        .frame(height: CardStyle.rowHeight)
     }
 
     // MARK: - Triggers
@@ -310,18 +296,24 @@ struct EntryEditor: View {
                                addHelp: "Add a trigger", adding: addingTrigger)
             if !shut {
                 VStack(spacing: CardStyle.rowGap) {
-                    ForEach(draft.whens, id: \.self) { when in
-                        EditorRow(symbol: when.symbol, title: Self.cardTitle(when), value: triggerValue(when),
-                                  isOpen: openRow == "when-\(when.rawValue)",
-                                  toggle: { toggleRow("when-\(when.rawValue)") },
-                                  remove: { draft.remove(when) }, removeHelp: "Remove this trigger") {
-                            triggerControls(when)
+                    if !draft.whens.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(draft.whens, id: \.self) { when in
+                                EditorRow(first: when == draft.whens.first, symbol: when.symbol,
+                                          title: Self.cardTitle(when), value: triggerValue(when),
+                                          isOpen: openRow == "when-\(when.rawValue)",
+                                          toggle: { toggleRow("when-\(when.rawValue)") },
+                                          remove: { draft.remove(when) }, removeHelp: "Remove this trigger") {
+                                    triggerControls(when)
+                                }
+                            }
                         }
+                        .panelCard(padded: false)
                     }
                     if addingTrigger {
                         choices(triggerChoices)
                     } else if draft.whens.isEmpty {
-                        EmptyNote(text: "No triggers yet. Click + Add to add one.")
+                        PanelEmptyNote("No triggers yet. Click + Add to add one.")
                     }
                 }
             }
@@ -348,16 +340,15 @@ struct EntryEditor: View {
         }
     }
 
-    /// What + Add shows, where the new trigger or step will go: its kinds as pills, like every other
-    /// choice on the page, on a row card. Choosing one puts it there, open to set.
+    /// What + Add shows, where the new trigger or step will go: its kinds as buttons, like every
+    /// other choice on the page, on a card. Choosing one puts it there, open to set.
     private func choices(_ items: [AddChoice]) -> some View {
         ChoiceChips(values: items.map(\.title), title: { $0 },
                     symbol: { title in items.first { $0.title == title }?.symbol }) { title in
             items.first { $0.title == title }?.action()
         }
-        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(RowCard())
+        .panelCard()
         .overlay(RoundedRectangle(cornerRadius: CardStyle.rowCorner, style: .continuous)
             .strokeBorder(Color.accentColor.opacity(0.45)))
     }
@@ -446,7 +437,7 @@ struct EntryEditor: View {
                              large: draft.holdKeys,
                              onClear: { draft.holdKeys = [] },
                              model: model)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.04)))
+                .panelCard(padded: false)
             problemOr("Hold them a moment to run it. Let go sooner and they do what they always do.")
         case .sequence:
             KeyRecorderField(keys: Binding(get: { nil }, set: { keys in
@@ -465,7 +456,7 @@ struct EntryEditor: View {
                              large: draft.sequence,
                              onClear: { draft.sequence = [] },
                              model: model)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.04)))
+                .panelCard(padded: false)
             problemOr("Press each set of keys in turn, then esc. It can start with a tap of ⌥ (or ⌘, ⌃, ⇧) on its own. Run it by pressing them the same way, each within a second and a half.")
         case .appInFront:
             AppChips(apps: $state.draft.apps, suggestions: KnownPassthroughApps.all.filter {
@@ -516,7 +507,7 @@ struct EntryEditor: View {
                              large: draft.keys,
                              onClear: { draft.keys = [] },
                              model: model)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.04)))
+                .panelCard(padded: false)
         }
         keysHint
         Button(typing ? "Record instead" : "Type instead") {
@@ -654,13 +645,18 @@ struct EntryEditor: View {
                                addHelp: "Add a step", adding: addingStep)
             if !shut {
                 VStack(spacing: CardStyle.rowGap) {
-                    ForEach(Array(draft.steps.enumerated()), id: \.element.id) { index, step in
-                        stepRow(index: index, step: step)
+                    if !draft.steps.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(Array(draft.steps.enumerated()), id: \.element.id) { index, step in
+                                stepRow(index: index, step: step)
+                            }
+                        }
+                        .panelCard(padded: false)
                     }
                     if addingStep {
                         choices(stepChoices)
                     } else if draft.steps.isEmpty {
-                        EmptyNote(text: "No steps yet. Click + Add to add one.")
+                        PanelEmptyNote("No steps yet. Click + Add to add one.")
                     }
                 }
             }
@@ -708,7 +704,7 @@ struct EntryEditor: View {
         let binding = Binding<EntryDraft.Step>(
             get: { draft.steps.first { $0.id == step.id } ?? step },
             set: { new in if let at = draft.steps.firstIndex(where: { $0.id == step.id }) { draft.steps[at] = new } })
-        return EditorRow(number: draft.steps.count > 1 ? index + 1 : nil, symbol: step.kind.symbol,
+        return EditorRow(first: index == 0, number: draft.steps.count > 1 ? index + 1 : nil, symbol: step.kind.symbol,
                          title: step.missing == nil ? step.phrase : Self.title(step.kind),
                          value: step.missing == nil ? nil : "Not set",
                          isOpen: openRow == "step-\(step.id)",
@@ -897,24 +893,30 @@ struct EntryEditor: View {
                                adding: adding == .limits)
             if !shut {
                 VStack(spacing: CardStyle.rowGap) {
-                    if limitsApps {
-                        EditorRow(symbol: "app.badge.checkmark", title: "Only in some apps",
-                                  value: draft.apps.isEmpty ? "Not set" : Self.list(draft.apps.map(AppIcons.name)),
-                                  isOpen: openRow == "where-apps", toggle: { toggleRow("where-apps") },
-                                  remove: { draft.onlyInApps = false; draft.apps = [] }, removeHelp: "Remove this limit") {
-                            AppChips(apps: $state.draft.apps, suggestions: runningApps, suggestionsTitle: "Open now", stepAway: stepAway)
+                    if limitsApps || !conditions.isEmpty {
+                        VStack(spacing: 0) {
+                            if limitsApps {
+                                EditorRow(first: true, symbol: "app.badge.checkmark", title: "Only in some apps",
+                                          value: draft.apps.isEmpty ? "Not set" : Self.list(draft.apps.map(AppIcons.name)),
+                                          isOpen: openRow == "where-apps", toggle: { toggleRow("where-apps") },
+                                          remove: { draft.onlyInApps = false; draft.apps = [] }, removeHelp: "Remove this limit") {
+                                    AppChips(apps: $state.draft.apps, suggestions: runningApps, suggestionsTitle: "Open now", stepAway: stepAway)
+                                }
+                            }
+                            ForEach(conditions) { condition in
+                                EditorRow(first: !limitsApps && condition.id == conditions.first?.id,
+                                          symbol: condition.kind.symbol,
+                                          title: (condition.negated ? "Unless " : "Only if ") + condition.kind.title.lowercased(),
+                                          value: Self.conditionValue(condition.kind),
+                                          isOpen: openRow == "condition-\(condition.id)",
+                                          toggle: { toggleRow("condition-\(condition.id)") },
+                                          remove: { draft.conditions.conditions.removeAll { $0.id == condition.id } },
+                                          removeHelp: "Remove this condition") {
+                                    ConditionControls(condition: conditionBinding(condition))
+                                }
+                            }
                         }
-                    }
-                    ForEach(conditions) { condition in
-                        EditorRow(symbol: condition.kind.symbol,
-                                  title: (condition.negated ? "Unless " : "Only if ") + condition.kind.title.lowercased(),
-                                  value: Self.conditionValue(condition.kind),
-                                  isOpen: openRow == "condition-\(condition.id)",
-                                  toggle: { toggleRow("condition-\(condition.id)") },
-                                  remove: { draft.conditions.conditions.removeAll { $0.id == condition.id } },
-                                  removeHelp: "Remove this condition") {
-                            ConditionControls(condition: conditionBinding(condition))
-                        }
+                        .panelCard(padded: false)
                     }
                     if conditions.count > 1 {
                         HStack(spacing: 8) {
@@ -931,7 +933,7 @@ struct EntryEditor: View {
                     if adding == .limits {
                         choices(limitChoices(inApps: inApps))
                     } else if !limitsApps && conditions.isEmpty {
-                        EmptyNote(text: "Works everywhere, always. Click + Add to limit it.")
+                        PanelEmptyNote("Works everywhere, always. Click + Add to limit it.")
                     }
                 }
             }

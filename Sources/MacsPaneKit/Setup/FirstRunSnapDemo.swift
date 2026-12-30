@@ -304,8 +304,8 @@ private struct FirstRunSnapPractice: View {
     /// The drag's settings, apart from the lesson: how long to hold, the same choice as the menu's
     /// Hold for, here where you feel it.
     private var dragSettings: some View {
-        SettingCard(symbol: "timer", section: "Drag", title: "Hold time",
-                         detail: "How long a window rests on the notch before your layouts open.") {
+        SettingsRow(symbol: "timer", title: "Hold time",
+                    caption: "How long a window rests on the notch before your layouts open.") {
             Picker("Hold time", selection: $dwellIndex) {
                 ForEach(MacsPaneConfig.dwellChoices.indices, id: \.self) { index in
                     Text(MacsPaneMenu.seconds(MacsPaneConfig.dwellChoices[index])).tag(index)
@@ -313,8 +313,10 @@ private struct FirstRunSnapPractice: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .controlSize(.small)
             .fixedSize()
         }
+        .onboardingCard(padding: 12)
     }
 }
 

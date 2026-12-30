@@ -1,6 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 import SwiftUI
+import MacsShared
 import MacsPaneCore
 
 /// The editor's floating toolbar: what is being drawn and its name, the layout it starts from (a preset)
@@ -13,7 +14,7 @@ struct BoxEditorToolbar: View {
     var body: some View {
         HStack(spacing: 12) {
             Label(model.title, systemImage: model.draft.kind == .preset ? "square.grid.2x2" : "rectangle.dashed")
-                .font(.headline)
+                .font(.system(size: 13, weight: .semibold))
                 .labelStyle(.titleAndIcon)
                 .fixedSize()
             TextField(model.defaultName, text: $model.draft.name)
@@ -57,11 +58,11 @@ struct BoxEditorToolbar: View {
         .padding(.vertical, 10)
         // A solid bar, and only the bar casts the shadow: the buttons on it stay crisp.
         .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color(nsColor: .windowBackgroundColor))
                 .shadow(color: .black.opacity(0.3), radius: 18, y: 6)
         }
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(PanelSurface.outline))
     }
 
     private var separator: some View {
@@ -140,7 +141,7 @@ struct BoxLayersMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Show").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            SectionLabel("Show")
                 .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 2)
             ForEach(model.draft.layersInUse, id: \.self) { layer in
                 BoxLayerRow(model: model, layer: layer)
@@ -177,13 +178,13 @@ private struct BoxLayerRow: View {
                                     size: CGSize(width: 56, height: 35), icons: boxes.map(icon))
                     .opacity(shown ? 1 : 0.5)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(.callout.weight(.semibold))
-                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(name).font(.system(size: 12, weight: .semibold))
+                    Text(detail).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .padding(6)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.accentColor.opacity(hovered ? 0.12 : 0)))
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(hovered ? 0.06 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

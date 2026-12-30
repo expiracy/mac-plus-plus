@@ -20,6 +20,8 @@ when (30 December 2026).
 |---|---|
 | `Sources/MacsShared/UI/Theme.swift` | `Sources/Vorssaint/UI/Theme.swift` |
 | `Sources/MacsShared/UI/MenuPanel/MenuPanelView.swift` | `Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift` |
+| `Sources/MacsShared/UI/Onboarding/OnboardingView.swift` | `Sources/Vorssaint/UI/Onboarding/OnboardingView.swift`, `Settings/SettingsView.swift` |
+| `Sources/MacsShared/UI/PermissionGuideCard.swift` | `Sources/Vorssaint/UI/PermissionGuideOverlay.swift` |
 | `Sources/MacsShared/UI/Settings/SettingsCard.swift` | `Sources/Vorssaint/UI/Settings/SettingsCard.swift` |
 | `Sources/MacsShared/UI/Settings/SettingsRouter.swift` | `Sources/Vorssaint/UI/Settings/FeatureVisibilitySupport.swift` |
 | `Sources/MacsShared/UI/Settings/SettingsSearchSupport.swift` | `Sources/Vorssaint/UI/Settings/SettingsSearchSupport.swift` |
