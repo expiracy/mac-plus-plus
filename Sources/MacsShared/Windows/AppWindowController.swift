@@ -70,10 +70,15 @@ public final class AppWindowController: NSObject, NSWindowDelegate {
         window = nil
         if showsInDock {
             showsInDock = false
-            let others = NSApp.windows.contains { $0 !== closing && $0.isVisible && $0.canBecomeKey && $0.styleMask.contains(.titled) }
-            if !others { NSApp.setActivationPolicy(.accessory) }
+            Self.leaveDockIfLast(closing: closing)
         }
         onClose()
+    }
+
+    /// Back to the menu bar alone, once `closing` was the last of mac++'s windows.
+    static func leaveDockIfLast(closing: NSWindow?) {
+        let others = NSApp.windows.contains { $0 !== closing && $0.isVisible && $0.canBecomeKey && $0.styleMask.contains(.titled) }
+        if !others { NSApp.setActivationPolicy(.accessory) }
     }
 }
 #endif

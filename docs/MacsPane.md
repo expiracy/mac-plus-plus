@@ -30,7 +30,7 @@ applying presets, drawing layouts and settings) starts from MacsPane's page of t
   as they first were with *Restore built-in layouts*. Drag a row of either list by its picture to
   reorder it; the notch offers its layouts in the same order as the
   menu. *Hold for*, how long a dragged window rests on the notch before the picker opens, is in
-  *Settings › MacsPane*, which also shows or opens the settings file.
+  *Settings › Windows*, which also shows or opens the settings file.
 - **Shortcuts.** *Add* beside *Shortcuts* opens *New Shortcut* in the menu: press the keys (with ⌘, ⌃
   or ⌥, or a function key alone), then under *What they do* click the box the window goes to on one of the layouts, each drawn small
   with its boxes numbered; or switch to *Apply a preset* and click one. Then *Add Shortcut*.

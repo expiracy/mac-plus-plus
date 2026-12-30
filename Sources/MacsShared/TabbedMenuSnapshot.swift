@@ -5,12 +5,11 @@ import SwiftUI
 /// Development only: the dropdown drawn offscreen, to look at a change without the menu bar: each
 /// tool's page in each appearance (`menu-<tool>-light.png`, `menu-<tool>-dark.png`), each list's +
 /// that offers a choice with its choices open (`menu-<tool>-add-<list>-…`), its Help
-/// (`menu-help-<tool>-…`) and any of its own pages named in `toolPages`, then Settings and each page named in `fromSettings` as it opens from it
-/// (`menu-settings-…`, `menu-settings-<page>-…`).
+/// (`menu-help-<tool>-…`) and any of its own pages named in `toolPages`.
 public enum TabbedMenuSnapshot {
     @MainActor public static func write(tabs: [MenuTab], banner: TabbedMenuBanner? = nil,
                                         pages: @escaping (String) -> TabbedMenuSubpage? = { _ in nil },
-                                        fromSettings: [String] = [], toolPages: [String] = [],
+                                        toolPages: [String] = [],
                                         into directory: URL) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var actions = TabbedMenuActions.inert
@@ -54,14 +53,6 @@ public enum TabbedMenuSnapshot {
                 model.back(to: 0)
             }
         }
-        model.open(TabbedMenuPage.settings)
-        shoot("menu-settings")
-        for name in fromSettings {
-            model.open(name)
-            shoot("menu-settings-\(name)")
-            model.back(to: 1)
-        }
-        model.back(to: 0)
     }
 }
 

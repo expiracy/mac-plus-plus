@@ -119,9 +119,9 @@ extension HelpContent {
     }
 }
 
-/// A Help page of the dropdown, drawn as Settings' panes are: what it is for, the shape of what you
-/// make with it, how the rest works, its keys and any last word, then its lessons again (in the
-/// onboarding window).
+/// A Help page, in the dropdown (a tool's) or the Settings window, on Settings' cards: what it is for,
+/// the shape of what you make with it, how the rest works, its keys and any last word, then its
+/// lessons again (in the onboarding window).
 public struct HelpPane: View {
     let content: HelpContent
     let replayTitle: String
@@ -134,55 +134,58 @@ public struct HelpPane: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SettingsHero(icon: (content.mark ?? content.logo)(40), title: content.title ?? content.name,
-                         text: content.tagline)
-            if let shape = content.shape { HelpShapeSections(shape: shape) }
-            SettingsSection(content.shape == nil ? "How it works" : "Good to know") {
-                ForEach(content.topics) { topic in
-                    SettingsRow(icon: AnyView(SettingsIcon(topic.symbol, .accentColor)), topic.title, detail: topic.text)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 6) {
+                (content.mark ?? content.logo)(40)
+                Text(content.title ?? content.name).font(.system(size: 15, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(content.tagline).font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            if let shape = content.shape { HelpShapeCards(shape: shape) }
+            SettingsCard(title: content.shape == nil ? "How it works" : "Good to know") {
+                ForEach(content.topics) { SettingsRow(symbol: $0.symbol, title: $0.title, caption: $0.text) }
             }
             if !content.keys.isEmpty {
-                SettingsSection("Keys") {
+                SettingsCard(title: "Keys") {
                     ForEach(content.keys) { key in
-                        SettingsRow(key.what) {
-                            Text(key.keys).font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                        HStack {
+                            Text(key.what)
+                            Spacer(minLength: 12)
+                            Text(key.keys).foregroundStyle(.secondary).fixedSize().panelShortcutHint()
                         }
                     }
                 }
             }
-            SettingsSection(footer: content.footnote) {
-                ForEach(content.links) { SettingsLink($0.title, kind: .window, action: $0.action) }
-                SettingsLink(replayTitle, kind: .window, action: onReplay)
+            SettingsCard(note: content.footnote) {
+                HStack(spacing: 8) {
+                    ForEach(content.links) { Button($0.title, action: $0.action) }
+                    Button(replayTitle, action: onReplay)
+                }
             }
         }
-        // The same margin as a tool's page.
-        .padding(12)
     }
 }
 
-/// A shape's sections: its parts joined by arrows, then each part on a row of its own, then its
+/// A shape's cards: its parts joined by arrows, then each part on a row of its own, then its
 /// examples, each one whole, its phrases joined by the same arrows.
-private struct HelpShapeSections: View {
+private struct HelpShapeCards: View {
     let shape: HelpContent.Shape
 
     var body: some View {
-        SettingsSection(shape.title, footer: shape.footnote) {
+        SettingsCard(title: shape.title, note: shape.footnote) {
             flow
-            ForEach(shape.parts) { part in
-                SettingsRow(icon: AnyView(SettingsIcon(part.symbol, .accentColor)), part.title, detail: part.text)
-            }
+            ForEach(shape.parts) { SettingsRow(symbol: $0.symbol, title: $0.title, caption: $0.text) }
         }
         if !shape.examples.isEmpty {
-            SettingsSection("For example") {
+            SettingsCard(title: "For example") {
                 ForEach(Array(shape.examples.enumerated()), id: \.offset) { _, phrases in
                     Self.sentence(phrases)
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
                 }
             }
         }
@@ -197,8 +200,6 @@ private struct HelpShapeSections: View {
             strip(font: .caption, spacing: 4, symbols: false)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .padding(.horizontal, 6)
         .accessibilityElement(children: .combine)
     }
 

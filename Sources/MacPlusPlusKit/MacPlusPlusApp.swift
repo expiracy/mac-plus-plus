@@ -14,13 +14,13 @@ import MacsShared
 ///   --smoke-test             Boot, then quit after ~1.5 s: a launch check.
 ///   --open-menu [macspane|macsbored]   Open the dropdown once launched, on that page.
 ///   --open-onboarding [macspane|macsbored]   Open onboarding, at that tool's lessons.
-///   --open-settings          Open the dropdown on mac++'s Settings.
-///   --open-help [macspane|macsbored]   Open the dropdown on that tool's Help, or on mac++'s.
+///   --open-settings [page]   Open Settings, on that page (general, macspane, macsbored, help, about).
+///   --open-help [macspane|macsbored]   Open the dropdown on that tool's Help, or Settings on mac++'s.
 ///   --open-new-shortcut      Open the dropdown on MacsPane's New Shortcut page.
 ///   --open-editor macspane | action [keys|mouseButton|appOpens|appInFront|typed|time]   Open MacsPane's
 ///                            box editor, or the dropdown on a new action (with that trigger chosen).
-///   --snapshot-menu <dir>    Write the dropdown's pages, their Help, Settings and mac++'s Help as PNGs, then quit.
-///   --snapshot-windows <dir> Write every onboarding step as PNGs, then quit.
+///   --snapshot-menu <dir>    Write the dropdown's pages and their Help as PNGs, then quit.
+///   --snapshot-windows <dir> Write Settings' pages and every onboarding step as PNGs, then quit.
 ///   --export-icon <dir>      Write the app icon's faces and marks layer (for scripts/make_icon.sh).
 ///   --snapshot-macspane, --snapshot-notch-open   MacsPane's developer renders.
 public enum MacPlusPlusApp {
@@ -51,9 +51,8 @@ public enum MacPlusPlusApp {
 }
 
 /// The composition root: the two tools, the one menu-bar icon and its dropdown with a page for each,
-/// and what belongs to the whole app: Settings and Help (pages of the dropdown), Quit, and
-/// onboarding (the one window of mac++'s own). Quitting, or a
-/// TERM or INT signal, stops both tools, so MacsBored puts every macOS shortcut back first.
+/// and what belongs to the whole app: Settings and onboarding (windows of mac++'s own), Help and Quit.
+/// Quitting, or a TERM or INT signal, stops both tools, so MacsBored puts every macOS shortcut back first.
 @MainActor
 final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
     private enum Page: Int, CaseIterable { case macsPane, macsBored }
@@ -64,6 +63,7 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var menu: TabbedMenuController?
     private var settings: AppSettings!
+    private var settingsWindow: SettingsWindowController!
     private let onboarding = OnboardingController()
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -73,7 +73,9 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
         pane = MacsPaneFeature()
         bored = MacsBoredFeature()
         settings = makeSettings()
-        NSApp.mainMenu = Self.editMenu()
+        settingsWindow = SettingsWindowController(sections: settings.sections(),
+                                                  router: SettingsRouter(page: AppSettings.Page.general))
+        NSApp.mainMenu = Self.mainMenu()
         installStatusItem()
         installSignalHandlers()
         bored.onPassthroughChange = { [weak self] _ in self?.updateIcon() }
@@ -92,29 +94,29 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
         pane?.stop()
     }
 
-    /// A menu-bar app shows no menus of its own, but its main menu still carries the keyboard's
-    /// shortcuts: without an Edit menu ⌘A, ⌘C, ⌘V, ⌘X and ⌘Z reach no text field (an action's name,
-    /// a window title to match). Never drawn; only its key equivalents count.
-    static func editMenu() -> NSMenu {
-        let edit = NSMenu(title: "Edit")
-        func add(_ title: String, _ action: String, _ key: String, _ flags: NSEvent.ModifierFlags = .command) {
-            let item = NSMenuItem(title: title, action: Selector(action), keyEquivalent: key)
-            item.keyEquivalentModifierMask = flags
-            edit.addItem(item)
-        }
-        add("Undo", "undo:", "z")
-        add("Redo", "redo:", "z", [.command, .shift])
-        add("Cut", "cut:", "x")
-        add("Copy", "copy:", "c")
-        add("Paste", "paste:", "v")
-        add("Select All", "selectAll:", "a")
-        let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
-        editItem.submenu = edit
+    /// The menu bar's menus, drawn while Settings or onboarding is open. The rest of the time they
+    /// still carry the keyboard's shortcuts: without an Edit menu ⌘A, ⌘C, ⌘V, ⌘X and ⌘Z reach no
+    /// text field (an action's name, a window title to match).
+    static func mainMenu() -> NSMenu {
         let main = NSMenu(title: "Main")
-        main.addItem(NSMenuItem(title: "mac++", action: nil, keyEquivalent: ""))
-        main.addItem(editItem)
+        func menu(_ title: String, _ items: [(title: String, action: String, key: String)]) {
+            let menu = NSMenu(title: title)
+            for item in items {
+                // A capital letter stands for ⇧ with it.
+                menu.addItem(withTitle: item.title, action: Selector(item.action), keyEquivalent: item.key)
+            }
+            let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            holder.submenu = menu
+            main.addItem(holder)
+        }
+        menu("mac++", [("Settings…", "openSettings:", ","), ("Quit mac++", "terminate:", "q")])
+        menu("Edit", [("Undo", "undo:", "z"), ("Redo", "redo:", "Z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
+                      ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")])
+        menu("Window", [("Close", "performClose:", "w"), ("Minimize", "performMiniaturize:", "m")])
         return main
     }
+
+    @objc func openSettings(_ sender: Any?) { settingsWindow.show() }
 
     // MARK: - The menu bar
 
@@ -123,7 +125,8 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
         guard let button = item.button else { return }
         let actions = TabbedMenuActions(
-            page: { [weak self] in self?.settings.page($0) },
+            page: { [weak self] in self?.settings.helpPage($0) },
+            settings: { [weak self] in self?.settingsWindow.show() },
             quit: { NSApp.terminate(nil) },
             banner: { AXIsProcessTrusted() ? nil
                 : TabbedMenuBanner(title: "mac++ needs Accessibility", actionTitle: "Grant") },
@@ -154,20 +157,18 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
         onboarding.show(parts: parts, startAt: tool.map { $0.rawValue + 1 } ?? 0)
     }
 
-    /// mac++'s Settings and Help, drawn in the dropdown. Tools in the order of their pages.
+    /// What mac++'s Settings and Help show. Tools in the order of their pages.
     private func makeSettings() -> AppSettings {
         AppSettings(
-            tools: tabs.map(\.help),
-            toolLinks: tabs.compactMap { tab in
-                tab.settingsPage.map { AppSettings.ToolLink(name: tab.title, logo: tab.help.logo, page: $0) }
-            },
+            tabs: tabs,
             actions: .init(
-                openPage: { [weak self] in self?.menu?.openPage($0) },
                 setOpenAtLogin: { [weak self] in self?.bored.setOpenAtLogin($0) },
                 setSize: { [weak self] in self?.menu?.setSize($0) },
                 requestAccess: { [weak self] in self?.requestAccess() },
-                replay: { [weak self] in self?.showOnboarding(at: $0.flatMap(Page.init(rawValue:))) },
-                close: { [weak self] in self?.menu?.close() }))
+                replay: { [weak self] in
+                    self?.menu?.close()
+                    self?.showOnboarding(at: $0.flatMap(Page.init(rawValue:)))
+                }))
     }
 
     /// Accessibility for the whole app: macOS's prompt, then System Settings with a guide under it.
@@ -208,14 +209,14 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
             showOnboarding(at: page(value(after: "--open-onboarding")))
         }
         if arguments.contains("--open-settings") {
-            menu?.showSettings()
+            settingsWindow.show(value(after: "--open-settings"))
         }
         if arguments.contains("--open-help") {
             if let tool = page(value(after: "--open-help")) {
                 menu?.show(tab: tool.rawValue)
                 menu?.openPage(TabbedMenuPage.help(for: tabs[tool.rawValue].title))
             } else {
-                menu?.showSettings(TabbedMenuPage.help(for: nil))
+                settingsWindow.show(AppSettings.Page.help)
             }
         }
         if arguments.contains("--open-new-shortcut") {
@@ -231,8 +232,7 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
             bored.openEditor(kind == "action" ? next : kind)
         }
         if let directory = value(after: "--snapshot-menu") {
-            TabbedMenuSnapshot.write(tabs: tabs, pages: { [weak self] in self?.settings.page($0) },
-                                     fromSettings: [TabbedMenuPage.help(for: nil)] + tabs.compactMap(\.settingsPage),
+            TabbedMenuSnapshot.write(tabs: tabs, pages: { [weak self] in self?.settings.helpPage($0) },
                                      toolPages: MacsPaneFeature.pages + MacsBoredFeature.pages,
                                      into: URL(fileURLWithPath: directory))
             NSApp.terminate(nil)
@@ -242,7 +242,8 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Every step of onboarding, written once the lessons' pictures have settled; then mac++ quits.
+    /// Settings' pages and every step of onboarding, written once the lessons' pictures have settled;
+    /// then mac++ quits.
     private func snapshotWindows(into directory: URL) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var shots: [(String, NSWindow)] = []
@@ -257,6 +258,12 @@ final class MacPlusPlusAppDelegate: NSObject, NSApplicationDelegate {
             model.current = index
             shots.append((String(format: "onboarding-%02d", index + 1),
                           OffscreenSnapshot.window(OnboardingView(model: model), size: OnboardingView.size, dark: false)))
+        }
+        for page in settings.sections().flatMap(\.items) {
+            for dark in [false, true] {
+                shots.append(("settings-\(page.id)-\(dark ? "dark" : "light")",
+                              SettingsWindowController.snapshot(page, dark: dark)))
+            }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             for (name, window) in shots {

@@ -13,7 +13,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/mac++"
 cp "$ROOT/App/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
+cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$ROOT/LICENSES/GPL-3.0-or-later.txt" "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,6 +30,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Copyright © 2026 James Gray. Licensed under the GNU AGPL v3.</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright © 2026 James Gray. Licensed under the GNU AGPL v3 or later. Portions copyright © 2026 Vorssaint, licensed under the GNU GPL v3 or later.</string>
 </dict></plist>
 PLIST

@@ -5,13 +5,13 @@ import SwiftUI
 // The pieces every surface of mac++ is built from (the dropdown, onboarding, Settings, Help and each
 // tool's own windows), so a card, a tile or a lesson step looks the same wherever it appears.
 
-/// mac++'s corner and fill for a card, in one place.
+/// A card's corner, fill and edge in one place: the panel's own (`panelCard`).
 public enum CardStyle {
-    public static let corner: CGFloat = 12
-    public static let fill = Color.primary.opacity(0.035)
-    public static let stroke = Color.primary.opacity(0.08)
-    /// A list's row, each a card of its own: its height, its corner and the gap to the next.
-    public static let rowHeight: CGFloat = 38
+    public static let corner: CGFloat = 10
+    public static let fill = PanelSurface.card
+    public static let stroke = PanelSurface.outline
+    /// A row's height; and, for a row that is a card of its own, its corner and the gap to the next.
+    public static let rowHeight: CGFloat = 36
     public static let rowCorner: CGFloat = 10
     public static let rowGap: CGFloat = 6
 }
@@ -25,10 +25,7 @@ public struct SectionLabel: View {
     }
 
     public var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 11, weight: .bold))
-            .tracking(0.9)
-            .foregroundStyle(.secondary)
+        sectionTitle(text)
             .lineLimit(1)
             .accessibilityLabel(text)
             .accessibilityAddTraits(.isHeader)

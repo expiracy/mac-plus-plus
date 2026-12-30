@@ -81,19 +81,21 @@ public enum MenuSize: Int, CaseIterable, Sendable {
     }
 }
 
-/// What the dropdown's app-wide parts do: the footer's Settings and Quit, and the banner.
+/// What the dropdown's app-wide parts do: the footer's Settings and Quit, Help, and the banner.
 public struct TabbedMenuActions {
-    /// The page of this name, drawn in the dropdown: `TabbedMenuPage.settings` is the one the footer's
-    /// Settings opens; `TabbedMenuPage.help(for:)` names each Help.
+    /// The page of this name, drawn in the dropdown (`TabbedMenuPage.help(for:)` names each Help).
     public var page: (String) -> TabbedMenuSubpage?
+    /// Opens mac++'s Settings, a window of its own.
+    public var settings: () -> Void
     public var quit: () -> Void
     /// The app-wide problem to show now, if any; read whenever the pages are.
     public var banner: () -> TabbedMenuBanner?
     public var fixBanner: () -> Void
 
-    public init(page: @escaping (String) -> TabbedMenuSubpage?, quit: @escaping () -> Void,
-                banner: @escaping () -> TabbedMenuBanner? = { nil }, fixBanner: @escaping () -> Void = {}) {
+    public init(page: @escaping (String) -> TabbedMenuSubpage?, settings: @escaping () -> Void,
+                quit: @escaping () -> Void, banner: @escaping () -> TabbedMenuBanner? = { nil }, fixBanner: @escaping () -> Void = {}) {
         self.page = page
+        self.settings = settings
         self.quit = quit
         self.banner = banner
         self.fixBanner = fixBanner
@@ -101,19 +103,15 @@ public struct TabbedMenuActions {
 
     /// Actions that do nothing, for a picture of the dropdown.
     static var inert: TabbedMenuActions {
-        TabbedMenuActions(page: { _ in nil }, quit: {})
+        TabbedMenuActions(page: { _ in nil }, settings: {}, quit: {})
     }
 }
 
-/// A page opened over a tool's page (Settings, or a Help), in the stack of pages over it.
+/// A page opened over a tool's page (its Help, an editor), in the stack of pages over it.
 public struct TabbedMenuPage: Identifiable {
-    /// The name of the page the footer's Settings opens.
-    public static let settings = "settings"
-
-    /// The name of the Help page of the tool called `tool` (the ? beside its name on its page), or
-    /// with nil, of mac++ itself (the ? beside mac++ in Settings).
-    public static func help(for tool: String?) -> String {
-        tool.map { "help-\($0.lowercased())" } ?? "help"
+    /// The name of the Help page of the tool called `tool` (the ? beside its name on its page).
+    public static func help(for tool: String) -> String {
+        "help-\(tool.lowercased())"
     }
 
     public let id = UUID()
@@ -165,12 +163,11 @@ final class TabbedMenuModel: ObservableObject {
         if now != banner { banner = now }
     }
 
-    /// Open the page called `name` over what shows now: the showing tool's own, another tool's (its
-    /// settings, from Settings) or the app's; one already open under it is gone back to instead.
+    /// Open the page called `name` over what shows now: the showing tool's own, or the app's (a
+    /// Help); one already open under it is gone back to instead.
     func open(_ name: String) {
         if let index = stack.firstIndex(where: { $0.name == name }) { back(to: index + 1); return }
-        guard let subpage = current.subpage(name) ?? tabs.lazy.compactMap({ $0.subpage(name) }).first
-                ?? actions.page(name) else { return }
+        guard let subpage = current.subpage(name) ?? actions.page(name) else { return }
         if stack.isEmpty { current.willHide() }
         subpage.refresh()
         stack.append(TabbedMenuPage(name: name, subpage: subpage))
@@ -196,8 +193,8 @@ final class TabbedMenuModel: ObservableObject {
 /// Hangs the dropdown under the menu-bar icon in its own borderless panel, a bubble whose nub points
 /// at the icon, and gives it a menu's manners: a click on the icon opens and closes it, a click
 /// anywhere else or `esc` closes it (or goes back, on a page opened over a tool's), ⌘1, ⌘2… switch
-/// pages, ⌘, opens Settings and ⌘Q quits. Settings and Help open in the dropdown itself, over
-/// the tool's page, with a back button. The panel takes the keyboard without activating the app, so the
+/// pages, ⌘, opens Settings (a window, closing the dropdown) and ⌘Q quits. A tool's Help and editors
+/// open in the dropdown itself, over the tool's page, with a back button. The panel takes the keyboard without activating the app, so the
 /// app you were in stays in front.
 public final class TabbedMenuController: NSObject, NSWindowDelegate {
     private let model: TabbedMenuModel
@@ -219,8 +216,8 @@ public final class TabbedMenuController: NSObject, NSWindowDelegate {
     public init(button: NSStatusBarButton, tabs: [MenuTab], actions: TabbedMenuActions) {
         precondition(!tabs.isEmpty, "The dropdown needs a page to show")
         var actions = actions
-        // What leaves the dropdown (System Settings) closes it first.
-        let fix = actions.fixBanner
+        // What leaves the dropdown (Settings, System Settings) closes it first.
+        let fix = actions.fixBanner, settings = actions.settings
         model = TabbedMenuModel(tabs: tabs, actions: actions)
         self.button = button
         super.init()
@@ -233,6 +230,7 @@ public final class TabbedMenuController: NSObject, NSWindowDelegate {
         }
         model.stepAway = { [weak self] work in self?.stepAway(work) ?? work() }
         actions.fixBanner = { [weak self] in self?.close(); fix() }
+        actions.settings = { [weak self] in self?.close(); settings() }
         model.actions = actions
     }
 
@@ -254,13 +252,6 @@ public final class TabbedMenuController: NSObject, NSWindowDelegate {
     public func show(tab: Int? = nil) {
         if let tab { model.select(tab) }
         if panel == nil { open() }
-    }
-
-    /// Open the dropdown on mac++'s Settings, or on the page called `page` with Settings under it.
-    public func showSettings(_ page: String? = nil) {
-        if panel == nil { open() }
-        model.open(TabbedMenuPage.settings)
-        if let page { model.open(page) }
     }
 
     /// Open the page called `name` (a Help) over the page showing.
@@ -430,7 +421,7 @@ public final class TabbedMenuController: NSObject, NSWindowDelegate {
         case (_, "q"?) where command:
             model.actions.quit()
         case (_, ","?) where command:
-            model.open(TabbedMenuPage.settings)
+            model.actions.settings()
         case let (_, digit?) where command:
             guard let number = Int(digit), model.tabs.indices.contains(number - 1) else { return false }
             model.select(number - 1)
@@ -455,6 +446,7 @@ struct ScaledMenuView: View {
         ScaledLayout(scale: model.scale) {
             TabbedMenuView(model: model).scaleEffect(model.scale, anchor: .topLeading)
         }
+        .background(PanelMaterial(nubX: model.nubX, scale: model.scale))
         .background(GeometryReader { proxy in
             Color.clear.onChange(of: proxy.size, initial: true) { _, size in
                 if model.contentSize != size { model.contentSize = size }
@@ -482,28 +474,20 @@ private struct ScaledLayout: Layout {
     }
 }
 
-/// The dropdown: a bubble whose nub points up at the menu-bar icon, the switcher across its top
-/// (each tool's mark and name, the page showing picked out), any app-wide warning, that tool's page,
-/// then the footer that belongs to the whole app: Settings and Quit mac++.
-/// Settings, Help and a tool's own pages open in the same space, a navigation bar in the switcher's
-/// place and no footer: back is the way out, and ⌘, and ⌘Q still work.
+/// The dropdown: a bubble whose nub points up at the menu-bar icon, drawn as Vorssaint's panel is:
+/// mac++'s mark, the tools' tabs, any app-wide warning, the chosen tool's page, then the footer that
+/// belongs to the whole app: Settings and Quit. Help and a tool's own pages open in the same space,
+/// a back header in the tabs' place and no footer: back is the way out, and ⌘, and ⌘Q still work.
 struct TabbedMenuView: View {
     @ObservedObject var model: TabbedMenuModel
-    @State private var hovered: Int?
 
     private enum Metric {
         static let width: CGFloat = 440
         static let edge: CGFloat = 12
-        static let corner: CGFloat = 10
-        /// The band across the top (the tabs, or the navigation bar) and the gap over it: one
-        /// height for both, so its hairline stays put as the pages change.
-        static let barHeight: CGFloat = 38
-        static let barTop: CGFloat = 6
     }
 
     /// The tallest a page opened over a tool's page draws before it scrolls: the screen's height,
-    /// less the navigation bar and page header (about 110 pt), the nub and a margin, in the view's own
-    /// points at the Size chosen.
+    /// less the back header, the nub and a margin, in the view's own points at the Size chosen.
     private var subpageMaxHeight: CGFloat {
         max(300, ((NSScreen.main?.visibleFrame.height ?? 800) - 165) / model.scale)
     }
@@ -511,7 +495,8 @@ struct TabbedMenuView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let top = model.stack.last {
-                topBar { subpageHeader(top) }
+                PanelNavigationHeader(title: top.title, previous: previousTitle) { model.back(to: model.stack.count - 1) }
+                    .padding([.horizontal, .top], Metric.edge)
                 // Drawn edge to edge, as a tool's page is: each page keeps its own margin. Its own
                 // height, until that would run the dropdown off the screen; then it scrolls.
                 ScrollView {
@@ -536,12 +521,12 @@ struct TabbedMenuView: View {
                         .padding(Metric.edge)
                 }
             } else {
-                masthead
-                if let banner = model.banner {
-                    bannerCard(banner)
-                        .padding(.horizontal, Metric.edge)
-                        .padding(.top, Metric.edge)
+                VStack(spacing: Metric.edge) {
+                    MenuPanelHeader()
+                    PanelSectionNavigation(tabs: model.tabs, selected: model.selected) { model.select($0) }
+                    if let banner = model.banner { bannerCard(banner) }
                 }
+                .padding([.horizontal, .top], Metric.edge)
                 model.current.page()
                     .environment(\.openHelp) { model.open(TabbedMenuPage.help(for: model.current.title)) }
                     .id(model.selected)
@@ -552,20 +537,12 @@ struct TabbedMenuView: View {
         }
         .padding(.top, SpeechBubbleShape.standardNub.height)
         .frame(width: Metric.width)
-        .background(SpeechBubbleShape(nubX: model.nubX).fill(Color(nsColor: .windowBackgroundColor)))
-        .overlay(SpeechBubbleShape(nubX: model.nubX).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+        .background(PanelGlassSurface(nubX: model.nubX, picture: model.picture))
     }
 
-    /// The band across the top of the bubble, the tabs over a tool's page or the navigation bar over
-    /// Settings and Help, its content standing on a hairline the bubble's width. Both are the same
-    /// height, so the hairline is in one place whichever shows.
-    private func topBar<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        content()
-            .frame(maxWidth: .infinity)
-            .frame(height: Metric.barHeight, alignment: .bottom)
-            .padding(.horizontal, Metric.edge)
-            .padding(.top, Metric.barTop)
-            .overlay(alignment: .bottom) { Divider() }
+    /// The page back goes to.
+    private var previousTitle: String {
+        model.stack.count > 1 ? model.stack[model.stack.count - 2].title : model.current.shownTitle
     }
 
     /// The app-wide problem, drawn as a page's warnings are: orange, with its one fix.
@@ -573,9 +550,9 @@ struct TabbedMenuView: View {
         HStack(spacing: 10) {
             IconTile(symbol: "exclamationmark.triangle.fill", tint: .orange, size: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text(banner.title).font(.callout.weight(.medium))
+                Text(banner.title).font(.system(size: 12, weight: .semibold))
                 if let detail = banner.detail {
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                    Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -590,138 +567,17 @@ struct TabbedMenuView: View {
         .overlay(RoundedRectangle(cornerRadius: CardStyle.corner, style: .continuous).strokeBorder(Color.orange.opacity(0.3)))
     }
 
-    /// A page opened over a tool's page has a navigation bar, as in System Settings: back, named for
-    /// the page it goes to (`esc` does the same), and the page's title in the middle.
-    private func subpageHeader(_ top: TabbedMenuPage) -> some View {
-        let previous = model.stack.count > 1 ? model.stack[model.stack.count - 2].title : model.current.shownTitle
-        return ZStack {
-            Text(top.title)
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(1)
-                .padding(.horizontal, 90)
-                .accessibilityAddTraits(.isHeader)
-            HStack {
-                NavigationBackPill(title: previous) { model.back(to: model.stack.count - 1) }
-                Spacer()
-            }
-        }
-        .frame(height: 28)
-        .padding(.bottom, 5)
-    }
-
-    /// The whole app's buttons, under a hairline that runs the bubble's width so they read as apart
-    /// from the page above: Settings and Quit mac++. Settings is tinted while it, or a page opened
-    /// from it, shows.
+    /// The whole app's buttons: Settings (its own window) and Quit.
     private var footer: some View {
         HStack(spacing: 8) {
-            footerButton("Settings", symbol: "gearshape", help: "mac++ settings (⌘,)",
-                         on: model.stack.first?.name == TabbedMenuPage.settings) {
-                model.open(TabbedMenuPage.settings)
+            PanelFooterButton(title: "Settings", systemImage: "gearshape", help: "mac++ settings (⌘,)") {
+                if !model.picture { model.actions.settings() }
             }
-            footerButton("Quit mac++", symbol: "power", help: "Quit mac++ and both tools (⌘Q)", on: false) {
-                model.actions.quit()
-            }
-        }
-        .padding(.horizontal, Metric.edge)
-        .padding(.top, 4)
-        .padding(.bottom, Metric.edge)
-    }
-
-    private func footerButton(_ title: String, symbol: String, help: String, on: Bool,
-                              action: @escaping () -> Void) -> some View {
-        Button { if !model.picture { action() } } label: {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).accessibilityHidden(true)
-                Text(title).lineLimit(1)
+            PanelFooterButton(title: "Quit", systemImage: "power", help: "Quit mac++ and both tools (⌘Q)") {
+                if !model.picture { model.actions.quit() }
             }
         }
-        .buttonStyle(FooterButtonStyle(on: on))
-        .help(help)
-        .accessibilityLabel(help)
-        .accessibilityAddTraits(on ? [.isSelected] : [])
-    }
-
-    /// The top of a tool's page, drawn as Settings' navigation bar is (the same height, on the same
-    /// hairline): the tools' tabs across it, each its symbol alone (its name is on the page under
-    /// it), the one showing in the accent with a line under it, on the hairline.
-    private var masthead: some View {
-        topBar {
-            HStack(spacing: 0) {
-                ForEach(Array(model.tabs.enumerated()), id: \.offset) { index, tab in
-                    let chosen = index == model.selected
-                    Button { model.select(index) } label: {
-                        tab.icon()
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(chosen ? AnyShapeStyle(Color.accentColor)
-                                             : AnyShapeStyle(hovered == index ? .primary : .secondary))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .overlay(alignment: .bottom) {
-                                Capsule().fill(chosen ? Color.accentColor : .clear).frame(width: 44, height: 2.5)
-                            }
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { hovered = $0 ? index : (hovered == index ? nil : hovered) }
-                    .help("\(tab.shownTitle) (⌘\(index + 1))")
-                    .accessibilityLabel(tab.shownTitle)
-                    .accessibilityAddTraits(chosen ? [.isSelected] : [])
-                }
-            }
-            .frame(height: Metric.barHeight)
-        }
-    }
-}
-
-/// Back one page: a pill named for the page it goes back to.
-private struct NavigationBackPill: View {
-    let title: String
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 3) {
-                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
-                Text(title).lineLimit(1)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 26)
-            .background(Capsule().fill(Color.primary.opacity(hovering ? 0.12 : 0.07)))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help("Back to \(title) (esc)")
-        .accessibilityLabel("Back to \(title)")
-    }
-}
-
-/// The footer's buttons: a soft fill, and a tint of the accent on the one whose page is open.
-private struct FooterButtonStyle: ButtonStyle {
-    let on: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        FooterButtonBody(configuration: configuration, on: on)
-    }
-
-    private struct FooterButtonBody: View {
-        let configuration: ButtonStyleConfiguration
-        let on: Bool
-        @State private var hovering = false
-
-        var body: some View {
-            let fill = on ? Color.accentColor.opacity(configuration.isPressed ? 0.24 : 0.15)
-                : Color.primary.opacity(configuration.isPressed ? 0.12 : hovering ? 0.08 : 0.04)
-            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-            configuration.label
-                .font(.body.weight(on ? .semibold : .medium))
-                .foregroundStyle(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary))
-                .frame(maxWidth: .infinity, minHeight: 32)
-                .background(shape.fill(fill))
-                .overlay(shape.strokeBorder(on ? Color.accentColor.opacity(0.4) : Color.primary.opacity(0.12)))
-                .contentShape(shape)
-                .onHover { hovering = $0 }
-        }
+        .padding([.horizontal, .bottom], Metric.edge)
     }
 }
 

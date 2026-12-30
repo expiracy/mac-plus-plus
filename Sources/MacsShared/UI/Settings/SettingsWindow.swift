@@ -1,87 +1,71 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
+// Modified for mac++ by James Gray, 2026-12-30: the window's creation from AppDelegate.swift, in a
+// controller of its own; its side-button and Go-menu handling removed.
 
+#if canImport(AppKit)
 import AppKit
+import SwiftUI
 
-/// Handles side buttons before the hosted SwiftUI controls can consume them.
-class SettingsWindow: NSWindow {
-    var router = SettingsRouter.shared
-    // The app supplies capture state without making the window own a global input service.
-    var isMouseButtonCaptureActive: () -> Bool = { false }
-    private var navigationButtons: Set<Int> = []
+/// The Settings window, opened with the size, place and page it was left on. While it is open the app has a Dock icon, so the window can be found with ⌘⇥.
+public final class SettingsWindowController: NSObject, NSWindowDelegate {
+    private let sections: [SettingsSidebarSection]
+    private let router: SettingsRouter
+    private var window: NSWindow?
 
-    static func navigationMenu(language: AppLanguage) -> NSMenu {
-        let strings = SettingsNavigationStrings.localized(language)
-        let menu = NSMenu(title: strings.go)
-        // The commands other apps declare for Back and Forward, so the key macOS
-        // moves them to on this keyboard is the one the side buttons look for.
-        menu.addItem(NSMenuItem(title: strings.back, action: #selector(goBack(_:)),
-                                keyEquivalent: MouseNavigationSupport.commandCharacter(for: .back)))
-        menu.addItem(NSMenuItem(title: strings.forward, action: #selector(goForward(_:)),
-                                keyEquivalent: MouseNavigationSupport.commandCharacter(for: .forward)))
-        return menu
+    /// The layout's design size; the window can only grow from here.
+    static let minContentSize = NSSize(width: 772, height: 528)
+    private static let frameName = "MacPlusPlusSettings"
+
+    public init(sections: [SettingsSidebarSection], router: SettingsRouter) {
+        self.sections = sections
+        self.router = router
     }
 
-    /// The Go item for a direction, wherever `navigationMenu` sits in `mainMenu`.
-    static func navigationItem(for direction: MouseNavigationDirection, in mainMenu: NSMenu) -> NSMenuItem? {
-        let action = direction == .back ? #selector(goBack(_:)) : #selector(goForward(_:))
-        for menu in mainMenu.items.compactMap(\.submenu) {
-            if let item = menu.items.first(where: { $0.action == action }) { return item }
-        }
-        return nil
+    /// Open Settings, or bring it forward, on the page called `page` (nil keeps the last one).
+    public func show(_ page: String? = nil) {
+        if let page, sections.contains(where: { $0.items.contains { $0.id == page } }) { router.request(page) }
+        let window = self.window ?? makeWindow()
+        self.window = window
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
-    private var canNavigate: Bool {
-        isKeyWindow && attachedSheet == nil && NSApp.modalWindow == nil && !isMouseButtonCaptureActive()
+    private func makeWindow() -> NSWindow {
+        let host = NSHostingController(rootView: SettingsView(sections: sections, router: router))
+        // Empty on purpose: any automatic option here lets SwiftUI's content, which
+        // varies page to page, drive the window's size, which is the user's to drag.
+        host.sizingOptions = []
+        let window = NSWindow(contentViewController: host)
+        window.title = "mac++ Settings"
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        // Settings opens on the Space the user is looking at rather than on the Space it was last
+        // shown on, another app's full-screen Space included.
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenPrimary, .fullScreenAuxiliary]
+        window.contentMinSize = Self.minContentSize
+        window.setContentSize(Self.minContentSize)
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.delegate = self
+        if !window.setFrameUsingName(Self.frameName) { window.center() }
+        window.setFrameAutosaveName(Self.frameName)
+        return window
     }
 
-    private func isPageVisible(_ page: SettingsPage) -> Bool {
-        FeatureVisibilitySupport.isPageVisible(page, isAvailable: { $0.isAvailable })
+    /// Development only: `page` offscreen, for a picture. Without the sidebar, whose material doesn't
+    /// draw off the screen.
+    @MainActor public static func snapshot(_ page: SettingsSidebarItem, dark: Bool) -> NSWindow {
+        OffscreenSnapshot.window(page.content.background(Color(nsColor: .windowBackgroundColor)),
+                                 size: CGSize(width: minContentSize.width - 210, height: minContentSize.height), dark: dark)
     }
 
-    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        switch menuItem.action {
-        case #selector(goBack(_:)): return canNavigate && router.canGoBack(isPageVisible: isPageVisible)
-        case #selector(goForward(_:)): return canNavigate && router.canGoForward(isPageVisible: isPageVisible)
-        default: return super.validateMenuItem(menuItem)
-        }
-    }
-
-    @objc func goBack(_ sender: Any?) {
-        guard canNavigate else { return }
-        router.goBack(isPageVisible: isPageVisible)
-    }
-
-    @objc func goForward(_ sender: Any?) {
-        guard canNavigate else { return }
-        router.goForward(isPageVisible: isPageVisible)
-    }
-
-    override func sendEvent(_ event: NSEvent) {
-        switch event.type {
-        case .otherMouseDown:
-            let button = Int64(event.buttonNumber)
-            guard canNavigate,
-                  let direction = MouseNavigationSupport.direction(forButtonNumber: button),
-                  !RadialMenuSupport.claimsMouseButton(button),
-                  !MouseButtonShortcutSupport.claimsButton(button) else {
-                super.sendEvent(event)
-                return
-            }
-            navigationButtons.insert(event.buttonNumber)
-            switch direction {
-            case .back: goBack(nil)
-            case .forward: goForward(nil)
-            }
-        case .otherMouseUp:
-            // Keep the entire gesture together, even if navigation changes focus.
-            if navigationButtons.remove(event.buttonNumber) != nil { return }
-            super.sendEvent(event)
-        case .otherMouseDragged:
-            if navigationButtons.contains(event.buttonNumber) { return }
-            super.sendEvent(event)
-        default:
-            super.sendEvent(event)
-        }
+    /// The window goes once closed, so no page of it is left reading the system for nobody.
+    public func windowWillClose(_ notification: Notification) {
+        window?.delegate = nil
+        window?.setFrameAutosaveName("")
+        AppWindowController.leaveDockIfLast(closing: window)
+        window = nil
     }
 }
+#endif

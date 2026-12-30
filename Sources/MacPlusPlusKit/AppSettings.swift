@@ -1,21 +1,14 @@
 #if canImport(AppKit)
 import AppKit
 import ApplicationServices
-import Combine
 import SwiftUI
 import MacsShared
 
-/// mac++'s Settings, one page of the dropdown drawn as System Settings draws a pane: which mac++
-/// this is, mac++'s own settings (Accessibility, Open at login, the menu's Size), then a row for each
-/// tool that opens its settings page. Each tool's main switch stays on its page.
-///
-/// What explains them is Help, a page of its own: a tool's opens from the ? beside its name on its
-/// page, mac++'s from the ? beside mac++ in Settings. Only the onboarding and the lessons, played
-/// again from Help, leave the dropdown, for a window of their own.
+/// mac++'s Settings, a window with a sidebar: General (Accessibility, Open at login, the menu's
+/// Size), a page for each tool's own settings, then Help (mac++'s and each tool's) and About. Each
+/// tool's main switch stays on its page of the menu, where the ? beside its name opens its Help too.
 final class AppSettings: ObservableObject {
     struct Actions {
-        /// Open a page (Help) over the page showing.
-        var openPage: (String) -> Void
         var setOpenAtLogin: (Bool) -> Void
         /// Draw the dropdown at this size.
         var setSize: (MenuSize) -> Void
@@ -23,66 +16,77 @@ final class AppSettings: ObservableObject {
         /// Play the onboarding (nil) or the lessons of the tool at this index again, in the
         /// onboarding window.
         var replay: (Int?) -> Void
-        /// Close the dropdown, before what leaves it.
-        var close: () -> Void
     }
 
-    /// A tool's row in Settings: its name and mark, and the page of its settings.
-    struct ToolLink {
-        let name: String
-        let logo: (CGFloat) -> AnyView
-        let page: String
+    /// The names of the window's pages that aren't a tool's.
+    enum Page {
+        static let general = "general", help = "help", about = "about"
     }
 
-    /// Each tool's Help, in the order of their pages (for the Help pages).
-    let tools: [HelpContent]
-    /// Each tool's settings, in the order of their pages.
-    let toolLinks: [ToolLink]
+    /// The tools, in the order of their pages.
+    let tabs: [MenuTab]
     private let actions: Actions
     @Published private(set) var granted = AXIsProcessTrusted()
     @Published private(set) var openAtLogin = LoginItem.isEnabled
     @Published private(set) var size = MenuSize.current
 
-    init(tools: [HelpContent], toolLinks: [ToolLink], actions: Actions) {
-        self.tools = tools
-        self.toolLinks = toolLinks
+    init(tabs: [MenuTab], actions: Actions) {
+        self.tabs = tabs
         self.actions = actions
     }
 
-    /// Read what Settings shows again.
+    /// Read what General shows again.
     func refresh() {
         let granted = AXIsProcessTrusted(), login = LoginItem.isEnabled
         if granted != self.granted { self.granted = granted }
         if login != openAtLogin { openAtLogin = login }
     }
 
-    /// Settings (`TabbedMenuPage.settings`) or a Help page, as a page of the dropdown.
-    func page(_ name: String) -> TabbedMenuSubpage? {
-        let view: AnyView, title: String
-        switch name {
-        case TabbedMenuPage.help(for: nil):
-            title = "Help"
-            view = AnyView(HelpPane(content: Self.help, replayTitle: "Play the onboarding again") { [weak self] in
-                self?.replay(nil)
-            })
-        case let name where tools.contains { TabbedMenuPage.help(for: $0.name) == name }:
-            let index = tools.firstIndex { TabbedMenuPage.help(for: $0.name) == name }!
-            let help = tools[index]
-            title = "Help"
-            view = AnyView(HelpPane(content: help, replayTitle: "Play the \(help.title ?? help.name) lessons again") { [weak self] in
-                self?.replay(index)
-            })
-        case TabbedMenuPage.settings:
-            title = "Settings"; view = AnyView(SettingsPage(settings: self))
-        default:
-            return nil
-        }
-        return TabbedMenuSubpage(title: title, content: view, refresh: { [weak self] in self?.refresh() })
+    /// The window's sidebar and the pages in it.
+    func sections() -> [SettingsSidebarSection] {
+        [
+            SettingsSidebarSection(title: "Essentials", items: [
+                SettingsSidebarItem(id: Page.general, title: "General", icon: "gearshape",
+                                    keywords: ["Accessibility", "Open at login", "Menu size"],
+                                    content: AnyView(GeneralSettings(settings: self))),
+            ]),
+            SettingsSidebarSection(title: "Tools", items: tabs.compactMap { tab in
+                tab.settings.map {
+                    SettingsSidebarItem(id: tab.title.lowercased(), title: tab.shownTitle, icon: tab.symbol,
+                                        keywords: [tab.title] + $0.keywords, content: $0.content)
+                }
+            }),
+            SettingsSidebarSection(title: "Support", items: [
+                SettingsSidebarItem(id: Page.help, title: "Help", icon: "questionmark.circle",
+                                    content: AnyView(HelpSettings(settings: self))),
+                SettingsSidebarItem(id: Page.about, title: "About", icon: "info.circle",
+                                    keywords: ["Version", "License"],
+                                    content: AnyView(AboutSettings(version: version))),
+            ]),
+        ]
     }
 
-    // MARK: - What Settings and Help do
+    /// The Help of the tool at `index`, or of mac++ itself (nil).
+    func help(_ index: Int?) -> HelpPane {
+        guard let index else {
+            return HelpPane(content: Self.help, replayTitle: "Play the onboarding again") { [weak self] in
+                self?.actions.replay(nil)
+            }
+        }
+        let help = tabs[index].help
+        return HelpPane(content: help, replayTitle: "Play the \(help.title ?? help.name) lessons again") { [weak self] in
+            self?.actions.replay(index)
+        }
+    }
 
-    func open(_ page: String) { actions.openPage(page) }
+    /// A tool's Help, as a page of the dropdown.
+    func helpPage(_ name: String) -> TabbedMenuSubpage? {
+        tabs.firstIndex { TabbedMenuPage.help(for: $0.title) == name }.map { index in
+            TabbedMenuSubpage(title: "Help", content: AnyView(help(index).padding(12)))
+        }
+    }
+
+    // MARK: - What General does
 
     func setSize(_ size: MenuSize) {
         self.size = size
@@ -94,15 +98,7 @@ final class AppSettings: ObservableObject {
         refresh()
     }
 
-    func requestAccess() {
-        actions.close()
-        actions.requestAccess()
-    }
-
-    func replay(_ tool: Int?) {
-        actions.close()
-        actions.replay(tool)
-    }
+    func requestAccess() { actions.requestAccess() }
 
     /// mac++'s own Help: the menu, Settings, Accessibility and Quit, and the menu's keys.
     static let help = HelpContent(
@@ -116,7 +112,7 @@ final class AppSettings: ObservableObject {
             .init("square.stack", "A tool's page",
                   "The tool's switch, what it's doing now, and its lists: MacsPane's layouts, presets and shortcuts, MacsBored's actions. + Add on a list makes a new one; a row's pencil changes it."),
             .init("gearshape", "Settings and Help",
-                  "Settings, at the foot of the menu, holds Accessibility, Open at login and the menu's size, then each tool's own settings. The ? beside a tool's name opens its Help."),
+                  "Settings, at the foot of the menu, opens a window: Accessibility, Open at login and the menu's size, each tool's own settings, and every Help. The ? beside a tool's name opens its Help in the menu."),
         ], footnote: "MacsPane decides where windows go; MacsBored decides what happens when you do something."),
         topics: [
             .init("hand.raised", "Accessibility",
@@ -132,56 +128,66 @@ final class AppSettings: ObservableObject {
         ],
         footnote: "The apple in the menu bar fills in while MacsBored is passing your shortcuts to an app.")
 
-    /// "0.1.0 (12)", or nil when not run from the app bundle.
-    var version: String? {
+    /// "Version 0.1.0 (12)", or that it wasn't run from the app bundle.
+    private var version: String {
         let info = Bundle.main.infoDictionary
-        guard let short = info?["CFBundleShortVersionString"] as? String else { return nil }
-        return short + ((info?["CFBundleVersion"] as? String).map { " (\($0))" } ?? "")
+        guard let short = info?["CFBundleShortVersionString"] as? String else { return "Built from source" }
+        return "Version " + short + ((info?["CFBundleVersion"] as? String).map { " (\($0))" } ?? "")
     }
 }
 
-// MARK: - The page
+// MARK: - The pages
 
-/// Settings: which mac++ this is (its ? opens mac++'s Help), Accessibility, Open at login and how big
-/// the menu is drawn, then each tool's settings, a page each.
-private struct SettingsPage: View {
+/// General: what belongs to mac++ as a whole and covers both tools.
+private struct GeneralSettings: View {
     @ObservedObject var settings: AppSettings
+    /// Accessibility and Open at login can change in System Settings while this shows.
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SettingsHero(icon: AnyView(MacPlusPlusGlyph(filled: true).frame(width: 40, height: 40)
-                                           .foregroundStyle(.primary)), title: "mac++",
-                         text: settings.version.map { "Version \($0)" } ?? "Built from source") {
-                settings.open(TabbedMenuPage.help(for: nil))
-            }
-            SettingsSection("General", footer: "For mac++ as a whole: they cover both apps.") {
-                SettingsRow(icon: AnyView(SettingsIcon("hand.raised.fill", .blue)), "Accessibility") {
+        SettingsPageLayout("General") {
+            SettingsCard(title: "Permissions") {
+                SettingsRow(symbol: "hand.raised", title: "Accessibility",
+                            caption: "Moving windows and seeing keys both need it. One grant covers both tools.") {
                     if settings.granted {
                         Label("On", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
-                        Button("Grant") { settings.requestAccess() }
-                            .buttonStyle(.borderedProminent).controlSize(.small)
+                        Button("Grant") { settings.requestAccess() }.buttonStyle(.borderedProminent)
                     }
-                }
-                SettingsToggle(icon: AnyView(SettingsIcon("power", .gray)), "Open at login",
-                               isOn: settings.openAtLogin) { settings.setOpenAtLogin($0) }
-                SettingsRow(icon: AnyView(SettingsIcon("textformat.size", .indigo)), "Size") {
-                    Picker("Size", selection: Binding(get: { settings.size }, set: { settings.setSize($0) })) {
-                        ForEach(MenuSize.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented).controlSize(.small).labelsHidden().fixedSize()
                 }
             }
-            if !settings.toolLinks.isEmpty {
-                SettingsSection("Apps", footer: "Each app's own settings. Its on switch is on its page of the menu.") {
-                    ForEach(settings.toolLinks, id: \.page) { tool in
-                        SettingsLink(icon: tool.logo(22), tool.name) { settings.open(tool.page) }
-                    }
+            SettingsCard(title: "Menu bar") {
+                SettingsRow(symbol: "power", title: "Open at login",
+                            caption: "Both tools are ready whenever you are.") {
+                    Toggle("Open at login", isOn: Binding(get: { settings.openAtLogin },
+                                                          set: { settings.setOpenAtLogin($0) }))
+                        .toggleStyle(.switch).labelsHidden()
+                }
+                SettingsChoiceRow(symbol: "textformat.size", title: "Menu size",
+                                  selection: Binding(get: { settings.size }, set: { settings.setSize($0) })) {
+                    ForEach(MenuSize.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
             }
         }
-        // The same margin as a tool's page.
-        .padding(12)
+        .onAppear { settings.refresh() }
+        .onReceive(tick) { _ in settings.refresh() }
+    }
+}
+
+/// Help: mac++'s, or a tool's.
+private struct HelpSettings: View {
+    let settings: AppSettings
+    @State private var tool: Int?
+
+    var body: some View {
+        SettingsPageLayout("Help") {
+            Picker("Help for", selection: $tool) {
+                Text("mac++").tag(Int?.none)
+                ForEach(settings.tabs.indices, id: \.self) { Text(settings.tabs[$0].shownTitle).tag(Int?.some($0)) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            settings.help(tool)
+        }
     }
 }
 #endif

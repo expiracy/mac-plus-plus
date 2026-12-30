@@ -80,7 +80,7 @@ final class MenuBarOnboarding: OnboardingPart {
     var steps: [OnboardingStep] {
         [
             OnboardingStep(title: "Find it in the menu bar",
-                           subtitle: "mac++ has no window of its own: click its apple for everything both tools do.",
+                           subtitle: "mac++ lives up by the clock: click its apple for everything both tools do.",
                            symbol: "menubar.arrow.up.rectangle", shortTitle: "Menu bar") { [tabs, showMenu, setOpenAtLogin] in
                 AnyView(MenuBarStep(tabs: tabs, showMenu: showMenu, setOpenAtLogin: setOpenAtLogin))
             },
@@ -109,7 +109,7 @@ private struct WelcomeStep: View {
                     FeatureRow("menubar.rectangle", "One icon, one menu",
                                "Click mac++'s apple in the menu bar. Each tool has a page of the menu: switch between them at its top, or with ⌘1 and ⌘2.")
                     FeatureRow("gearshape", "Settings and Quit belong to mac++",
-                               "At the foot of the menu: Settings, for the whole app, and Quit, which stops both tools.")
+                               "At the foot of the menu: Settings, a window for the whole app and each tool, and Quit, which stops both tools.")
                     FeatureRow("graduationcap", "A lesson for each tool",
                                "Next, try each tool on samples. Nothing changes on your Mac until you choose it.")
                 }
@@ -188,7 +188,7 @@ private struct MenuBarStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            LessonIntro(text: "Everything mac++ does starts from its apple, up by the clock.") {
+            LessonIntro(text: "Everything mac++ does starts from its apple.") {
                 Button("Show me", action: showMenu)
                     .buttonStyle(.borderedProminent)
                     .help("Open the menu under the apple")
@@ -197,9 +197,9 @@ private struct MenuBarStep: View {
                 MenuPicture(tabs: tabs)
                 VStack(alignment: .leading, spacing: 14) {
                     FeatureRow("rectangle.split.2x1", "A page for each tool",
-                               "Its main switch, what it is doing now, its settings and lists. Switch at the top, or press ⌘1 and ⌘2.")
-                    FeatureRow("gearshape", "Settings", "Accessibility and Open at login, for both tools. The ? beside a name opens its Help.")
-                    FeatureRow("power", "Quit mac++", "Stops both tools. MacsBored gives macOS every shortcut back first.")
+                               "Its main switch, what it is doing now, and its lists. Switch at the top, or press ⌘1 and ⌘2.")
+                    FeatureRow("gearshape", "Settings", "Accessibility, Open at login and each tool's own. The ? beside a name opens its Help.")
+                    FeatureRow("power", "Quit", "Stops both tools. MacsBored gives macOS every shortcut back first.")
                 }
             }
             Spacer(minLength: 0)

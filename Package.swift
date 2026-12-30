@@ -2,7 +2,8 @@
 import PackageDescription
 
 // mac++: one menu-bar app holding MacsPane and MacsBored, each a page of one dropdown.
-//   • MacsShared                   , what both apps use: the tabbed dropdown and its bubble.
+//   • MacsShared                   , what both apps use: the tabbed dropdown and its bubble, and the Settings window.
+//                                    Its UI folder is modified from Vorssaint (GPL-3.0-or-later, see NOTICE.md).
 //   • MacsSettings                 , what both settings files share: keys as text ("ctrl+opt+left") and a JSON reader that knows lines.
 //   • MacsPaneCore / MacsPaneKit   , the window manager: drag a window to the notch to snap it.
 //   • MacsBoredCore / MacsBoredKit , macOS's shortcuts handed to remote-desktop apps, plus triggers.
@@ -19,6 +20,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "MacsShared"),
+        .testTarget(name: "MacsSharedTests", dependencies: ["MacsShared"]),
         .target(name: "MacsSettings"),
         .target(name: "MacsPaneCore", dependencies: ["MacsSettings"]),
         .target(name: "MacsPaneKit", dependencies: ["MacsPaneCore", "MacsShared"]),

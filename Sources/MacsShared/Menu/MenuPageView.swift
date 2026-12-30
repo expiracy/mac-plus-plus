@@ -2,10 +2,10 @@
 import AppKit
 import SwiftUI
 
-/// A tool's page of the dropdown, drawn the same for every tool: the tool's mark and name with what it
-/// is doing, its Help and its main switch; then rounded cards, each under a title that folds it: what
-/// is happening now with its one button, any warning with its fix, the titled lists, and the general
-/// switches. Rows lead with a tinted icon tile, an app's icon or a drawing of the tool's own. A long
+/// A tool's page of the dropdown, drawn the same for every tool: the tool's symbol and name with what
+/// it is doing, its Help and its main switch; then rounded cards of rows, each under a title that folds
+/// it: what is happening now with its one button, any warning with its fix, the titled lists, and the
+/// general switches. Rows lead with a tinted symbol, an app's icon or a drawing of the tool's own. A long
 /// list scrolls inside its card, and a row of a list that can be reordered is dragged by its picture:
 /// the other rows slide aside (VoiceOver finds Move up and Move down among the row's actions). A row
 /// ends with its keys, its pencil and bin, then its switch. The dropdown around it adds the switcher,
@@ -37,9 +37,8 @@ public struct MenuPageView: View {
     enum Metric {
         static let edge: CGFloat = 12
         static let row: CGFloat = CardStyle.rowHeight
-        /// Each row is a card of its own, this far from the next.
+        /// Between a pack's card and the cards around it.
         static let gap: CGFloat = CardStyle.rowGap
-        static let pitch: CGFloat = row + gap
         static let rowCorner: CGFloat = CardStyle.rowCorner
         static let corner: CGFloat = CardStyle.corner
         static let tile: CGFloat = 24
@@ -53,7 +52,7 @@ public struct MenuPageView: View {
 
     public var body: some View {
         let content = model.content
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             header(content)
             if !content.live.isEmpty || model.brand.emptyLive != nil { liveCard(content.live) }
             ForEach(content.warnings) { warningCard($0) }
@@ -122,7 +121,8 @@ public struct MenuPageView: View {
                 }
             }
         }
-        .padding(10)
+        .padding(.leading, entry.hasIcon ? PanelRowMetrics.separatorInset : PanelRowMetrics.horizontalInset)
+        .padding([.trailing, .bottom], PanelRowMetrics.horizontalInset)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
@@ -167,8 +167,8 @@ public struct MenuPageView: View {
 
     // MARK: - Bands
 
-    /// The tool's line under the switcher, no card: its icon (in the accent while it is on), what it
-    /// is for ("Windows") with its Help, what it is doing (or Off), and its main switch.
+    /// The tool's card under the tabs: its icon (in the accent while it is on), what it is for
+    /// ("Windows") with its Help and, under that, what it is doing (or Off); then its main switch.
     private func header(_ content: MenuPageContent) -> some View {
         let primary = content.primary
         let isOn: Bool? = {
@@ -177,16 +177,21 @@ public struct MenuPageView: View {
         }()
         let name = model.brand.feature ?? model.brand.name
         let line = isOn == false ? "Off" : content.liveFact ?? primary?.title
-        return HStack(spacing: 8) {
+        return HStack(spacing: PanelRowMetrics.iconSpacing) {
             Image(systemName: model.brand.symbol)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(isOn == false ? Color.secondary : Color.accentColor)
+                .frame(width: PanelRowMetrics.iconWidth)
                 .accessibilityHidden(true)
-            Text(name).font(.system(size: 13, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-            if let openHelp { HelpButton(subject: model.brand.name, action: openHelp) }
-            if let line, line != model.brand.name {
-                Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(name).font(.system(size: 12, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    if let openHelp { HelpButton(subject: model.brand.name, action: openHelp) }
+                }
+                if let line, line != model.brand.name {
+                    Text(line).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 4)
             if let primary, let isOn {
@@ -197,8 +202,7 @@ public struct MenuPageView: View {
                     .help(isOn ? "Turn \(name) off" : "Turn \(name) on")
             }
         }
-        .padding(.horizontal, 4)
-        .frame(height: 24)
+        .panelCard()
     }
 
     /// What a section's title counts: how many of its switches are on, out of how many ("4/7"), or
@@ -279,11 +283,11 @@ public struct MenuPageView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .modifier(RowCard(lifted: false))
+                    .modifier(RowCard())
             } else if lines(group.rows) > group.visibleRows ?? Metric.visibleRows {
                 ScrollViewReader { proxy in
                     let fades = !atFoot.contains(group.id)
-                    let height = (group.visibleRows ?? Metric.visibleRows) * Metric.pitch - Metric.gap
+                    let height = (group.visibleRows ?? Metric.visibleRows) * Metric.row
                     let space = "list-" + group.id
                     ScrollView {
                         rows(group.rows, in: group)
@@ -328,41 +332,77 @@ public struct MenuPageView: View {
 
     // MARK: - Cards and rows
 
-    /// Rows, each a card of its own. In a list that can be reordered (`group.move`), a row is dragged
-    /// by its picture: it lifts, and the others slide aside.
+    /// What `rows` draws one card for: a run of plain rows, or a pack.
+    private struct RowBlock: Identifiable {
+        /// A row and its place in the whole list.
+        struct Row: Identifiable {
+            let index: Int
+            let entry: MenuEntry
+            var id: String { entry.id }
+        }
+
+        var rows: [Row]
+        var id: String { rows[0].id }
+    }
+
+    private func blocks(_ entries: [MenuEntry]) -> [RowBlock] {
+        entries.enumerated().reduce(into: []) { blocks, item in
+            if item.element.pack == nil, let last = blocks.last, last.rows[0].entry.pack == nil {
+                blocks[blocks.count - 1].rows.append(.init(index: item.offset, entry: item.element))
+            } else {
+                blocks.append(RowBlock(rows: [.init(index: item.offset, entry: item.element)]))
+            }
+        }
+    }
+
+    /// Rows on one card, a hairline between each; a pack is a card of its own. In a list that can be
+    /// reordered (`group.move`), a row is dragged by its picture: it lifts, and the others slide aside.
     private func rows(_ entries: [MenuEntry], in group: MenuGroup? = nil) -> some View {
         let movable = group?.move != nil && entries.count > 1 ? group : nil
         let dragging = movable != nil && drag?.group == movable?.id
         return VStack(spacing: Metric.gap) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-              if let pack = entry.pack {
-                packCard(entry, pack).id(entry.id)
-              } else {
-                let lifted = dragging && drag?.from == index
-                let open = model.peeking == entry.id
-                VStack(spacing: 0) {
-                    row(entry, handle: movable.map { RowHandle(group: $0, index: index, count: entries.count) })
-                    if open {
-                        Divider().padding(.leading, 10)
-                        peekDetails(entry)
-                    }
-                }
-                    .id(entry.id)
-                    .modifier(RowCard(lifted: lifted))
-                    .overlay {
-                        if open {
-                            RoundedRectangle(cornerRadius: Metric.rowCorner, style: .continuous)
-                                .strokeBorder(Color.accentColor.opacity(0.45))
+            ForEach(blocks(entries)) { block in
+                if let pack = block.rows[0].entry.pack {
+                    packCard(block.rows[0].entry, pack).id(block.id)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(block.rows) { item in
+                            groupedRow(item.entry, at: item.index, first: item.id == block.id, count: entries.count,
+                                       movable: movable, dragging: dragging)
                         }
                     }
-                    .modifier(PackDraggable(id: entry.dragID, title: entry.title))
-                    .offset(y: rowOffset(index, count: entries.count, dragging: dragging))
-                    .animation(lifted ? nil : .easeOut(duration: 0.15),
-                               value: rowOffset(index, count: entries.count, dragging: dragging))
-                    .zIndex(lifted ? 1 : 0)
-              }
+                    .panelCard(padded: false)
+                }
             }
         }
+    }
+
+    /// One row of a card: a hairline over it (but the first), then the row, and what it stands for
+    /// under it while it is open.
+    private func groupedRow(_ entry: MenuEntry, at index: Int, first: Bool, count: Int,
+                            movable: MenuGroup?, dragging: Bool) -> some View {
+        let lifted = dragging && drag?.from == index
+        let open = model.peeking == entry.id
+        return VStack(spacing: 0) {
+            row(entry, handle: movable.map { RowHandle(group: $0, index: index, count: count) })
+            if open { peekDetails(entry) }
+        }
+        .background(PanelRowHighlight(isVisible: open || hoveredRow == entry.id && !lifted))
+        .modifier(LiftedRow(lifted: lifted))
+        .overlay(alignment: .top) {
+            if !first, !dragging {
+                Divider()
+                    .padding(.leading, entry.hasIcon ? PanelRowMetrics.separatorInset : PanelRowMetrics.horizontalInset)
+                    .padding(.trailing, PanelRowMetrics.horizontalInset)
+                    .accessibilityHidden(true)
+            }
+        }
+        .id(entry.id)
+        .modifier(PackDraggable(id: entry.dragID, title: entry.title))
+        .offset(y: rowOffset(index, count: count, dragging: dragging))
+        .animation(lifted ? nil : .easeOut(duration: 0.15),
+                   value: rowOffset(index, count: count, dragging: dragging))
+        .zIndex(lifted ? 1 : 0)
     }
 
     private func foldPack(_ entry: MenuEntry) {
@@ -396,9 +436,9 @@ public struct MenuPageView: View {
                         HStack(spacing: 8) {
                             chevron(folded: folded)
                             icon(entry, tint: .accentColor)
-                            Text(entry.title).fontWeight(.semibold).lineLimit(1)
+                            Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                             if let detail = pack.detail {
-                                Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                                Text(detail).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
                         .contentShape(Rectangle())
@@ -411,7 +451,7 @@ public struct MenuPageView: View {
                 Spacer(minLength: 4)
                 if let tally = tally(pack.rows), tally.contains("/") {
                     Text(tally)
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color.accentColor)
                         .accessibilityLabel("\(tally.replacingOccurrences(of: "/", with: " of ")) on")
                 }
@@ -451,7 +491,7 @@ public struct MenuPageView: View {
 
     /// Where a dragged row would land: the pointer's travel in whole rows, kept inside the list.
     private func target(_ drag: RowDrag, count: Int) -> Int {
-        min(max(drag.from + Int((drag.height / Metric.pitch).rounded()), 0), count - 1)
+        min(max(drag.from + Int((drag.height / Metric.row).rounded()), 0), count - 1)
     }
 
     /// The dragged row follows the pointer; the rows between its start and where it would land slide
@@ -460,10 +500,10 @@ public struct MenuPageView: View {
         guard dragging, let drag else { return 0 }
         let to = target(drag, count: count)
         if index == drag.from {
-            return min(max(drag.height, -CGFloat(drag.from) * Metric.pitch), CGFloat(count - 1 - drag.from) * Metric.pitch)
+            return min(max(drag.height, -CGFloat(drag.from) * Metric.row), CGFloat(count - 1 - drag.from) * Metric.row)
         }
-        if drag.from < to, index > drag.from, index <= to { return -Metric.pitch }
-        if to < drag.from, index >= to, index < drag.from { return Metric.pitch }
+        if drag.from < to, index > drag.from, index <= to { return -Metric.row }
+        if to < drag.from, index >= to, index < drag.from { return Metric.row }
         return 0
     }
 
@@ -515,10 +555,11 @@ public struct MenuPageView: View {
         HStack(spacing: 4) {
             if let trailing = entry.trailing {
                 if entry.peek.isEmpty {
-                    Text(trailing).font(.callout.monospacedDigit())
+                    Text(trailing)
                         .foregroundStyle(dim ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
                         .lineLimit(1)
                         .fixedSize()
+                        .panelShortcutHint()
                         .accessibilityLabel(entry.trailingLabel.map { "\($0) \(trailing)" } ?? trailing)
                 } else {
                     peekButton(entry, trailing, dim: dim)
@@ -538,12 +579,12 @@ public struct MenuPageView: View {
         case .section:
             Text(entry.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
         case let .toggle(isOn, disabled, _):
-            HStack(spacing: 10) {
-                picture(entry, tint: .accentColor, handle: handle)
+            HStack(spacing: PanelRowMetrics.iconSpacing) {
+                picture(entry, tint: isOn ? .accentColor : .secondary, handle: handle)
                 if renaming(entry) {
                     MenuNameField(model: model, title: entry.title)
                 } else {
-                    Text(entry.title).lineLimit(1).truncationMode(.tail)
+                    Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.tail)
                         .modifier(RowActions(moves: moves(handle)))
                     Spacer(minLength: 4)
                     rowEnd(entry, dim: !isOn)
@@ -552,7 +593,6 @@ public struct MenuPageView: View {
             }
             .padding(.horizontal, 10)
             .frame(height: Metric.row)
-            .background(Color.primary.opacity(hoveredRow == entry.id || model.peeking == entry.id ? 0.04 : 0))
             .contentShape(Rectangle())
             // A row that peeks opens in place wherever it's clicked (its buttons and switch keep
             // their own clicks).
@@ -563,9 +603,9 @@ public struct MenuPageView: View {
             .onHover { hover(entry, $0) }
             .disabled(disabled)
         case let .choice(options, selected):
-            HStack(spacing: 10) {
+            HStack(spacing: PanelRowMetrics.iconSpacing) {
                 icon(entry, tint: .accentColor)
-                Text(entry.title).lineLimit(1)
+                Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 Picker(entry.title, selection: Binding(get: { selected }, set: { model.pick(entry, index: $0) })) {
                     ForEach(options.indices, id: \.self) { Text(options[$0]).tag($0) }
@@ -586,11 +626,10 @@ public struct MenuPageView: View {
     /// app's other primary actions. Its keys, then its pencil and bin, sit at the end.
     /// The row just added and being named shows its name field in place of the title and buttons.
     private func commandRow(_ entry: MenuEntry, danger: Bool, handle: RowHandle?) -> some View {
-        let hovered = hoveredRow == entry.id
         let adds = (entry.symbol == "plus" || entry.symbol?.hasSuffix(".badge.plus") == true) && entry.leadsWithSymbol
         let tint: Color = danger ? .red : .accentColor
         if renaming(entry) {
-            return AnyView(HStack(spacing: 10) {
+            return AnyView(HStack(spacing: PanelRowMetrics.iconSpacing) {
                 picture(entry, tint: tint, handle: handle)
                 MenuNameField(model: model, title: entry.title)
             }
@@ -598,10 +637,9 @@ public struct MenuPageView: View {
             .frame(height: Metric.row))
         }
         // A row that drags keeps its picture out of the button, so a drag never clicks it.
-        let label = HStack(spacing: 10) {
+        let label = HStack(spacing: PanelRowMetrics.iconSpacing) {
             if handle == nil { icon(entry, tint: tint) }
-            Text(entry.title).lineLimit(1).truncationMode(.tail)
-                .fontWeight(adds ? .medium : .regular)
+            Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.tail)
                 .foregroundStyle(danger ? AnyShapeStyle(.red) : adds ? AnyShapeStyle(Color.accentColor)
                                  : AnyShapeStyle(.primary))
             Spacer(minLength: 4)
@@ -612,7 +650,7 @@ public struct MenuPageView: View {
         return AnyView(HStack(spacing: 0) {
             if handle != nil {
                 picture(entry, tint: tint, handle: handle) { model.run(entry) }
-                    .padding(.leading, 10).padding(.trailing, 10)
+                    .padding(.leading, 10).padding(.trailing, PanelRowMetrics.iconSpacing)
             }
             if entry.submenu.isEmpty {
                 Button { model.run(entry) } label: { label }
@@ -627,7 +665,6 @@ public struct MenuPageView: View {
             rowEnd(entry, dim: false).padding(.trailing, 10)
         }
         .frame(height: Metric.row)
-        .background(Color.primary.opacity(hovered ? 0.06 : 0))
         .onHover { hover(entry, $0) })
     }
 
@@ -641,21 +678,20 @@ public struct MenuPageView: View {
         if !inside { withAnimation(.bouncy(duration: 0.3)) { model.cancelTrash(entry) } }
     }
 
-    /// A row's trigger label that opens the row in place: "Hyper W +2", on a soft capsule under the
-    /// pointer and while the row is open.
+    /// A row's trigger label that opens the row in place: "Hyper W +2", a shade deeper while the row
+    /// is open.
     private func peekButton(_ entry: MenuEntry, _ text: String, dim: Bool) -> some View {
         let open = model.peeking == entry.id
         return Button {
             withAnimation(.easeOut(duration: 0.15)) { model.togglePeek(entry) }
         } label: {
-            Text(text).font(.callout.monospacedDigit())
+            Text(text)
                 .foregroundStyle(dim ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, 6)
+                .panelShortcutHint(isLit: open)
                 .frame(height: 22)
-                .background(Capsule().fill(Color.primary.opacity(open ? 0.12 : hoveredRow == entry.id ? 0.07 : 0)))
-                .contentShape(Capsule())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("Show everything that starts it and what it does")
@@ -726,7 +762,7 @@ public struct MenuPageView: View {
                 Spacer(minLength: 6)
                 if let tally {
                     Text(tally)
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color.accentColor)
                         .accessibilityLabel(tally.contains("/") ? "\(tally.replacingOccurrences(of: "/", with: " of ")) on" : "\(tally) items")
                 }
@@ -769,7 +805,7 @@ public struct MenuPageView: View {
 
     private func chevron(folded: Bool) -> some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 8.5, weight: .bold))
             .foregroundStyle(.secondary)
             .rotationEffect(.degrees(folded ? 0 : 90))
             .frame(width: 12)
@@ -789,7 +825,7 @@ public struct MenuPageView: View {
         .accessibilityValue(folded ? "Collapsed" : "Expanded")
     }
 
-    /// A section's rows, a card each (`RowCard`).
+    /// A section's cards: its rows, then its commands.
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: Metric.gap) { content() }
     }
@@ -801,7 +837,7 @@ public struct MenuPageView: View {
             .labelsHidden()
     }
 
-    /// A row's icon: a drawing of the tool's own, an app's icon, or a tinted tile.
+    /// A row's icon: a drawing of the tool's own, an app's icon, or a tinted symbol.
     @ViewBuilder private func icon(_ entry: MenuEntry, tint: Color) -> some View {
         switch entry.leading {
         case let .drawing(view, width):
@@ -811,8 +847,11 @@ public struct MenuPageView: View {
                 .frame(width: Metric.tile, height: Metric.tile)
                 .frame(width: Metric.tile + 2)
         case .symbol:
-            IconTile(symbol: entry.symbol ?? "circle", tint: tint, size: Metric.tile)
-                .frame(width: Metric.tile + 2)
+            Image(systemName: entry.symbol ?? "circle")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: PanelRowMetrics.iconWidth)
+                .accessibilityHidden(true)
         case .none:
             EmptyView()
         }
@@ -844,28 +883,33 @@ private struct RowActions: ViewModifier {
     }
 }
 
-/// A row drawn as a card of its own: faintly filled with a hairline edge; lifted (being dragged), it
-/// stands off the page on a tint of the accent with a shadow.
-public struct RowCard: ViewModifier {
+/// A row being dragged: it stands off its card on a tint of the accent, with a shadow.
+private struct LiftedRow: ViewModifier {
     let lifted: Bool
 
-    public init(lifted: Bool = false) {
-        self.lifted = lifted
-    }
-
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: MenuPageView.Metric.rowCorner, style: .continuous)
         content
-            .clipShape(shape)
             .background {
                 if lifted {
                     shape.fill(Color(nsColor: .windowBackgroundColor)).overlay(shape.fill(Color.accentColor.opacity(0.08)))
-                } else {
-                    shape.fill(CardStyle.fill)
+                        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
                 }
             }
-            .overlay(shape.strokeBorder(lifted ? Color.accentColor.opacity(0.45) : CardStyle.stroke))
-            .shadow(color: .black.opacity(lifted ? 0.2 : 0), radius: 6, y: 2)
+            .overlay { if lifted { shape.strokeBorder(Color.accentColor.opacity(0.45)) } }
+    }
+}
+
+/// A row drawn as a card of its own, as the editors' triggers and steps are.
+public struct RowCard: ViewModifier {
+    public init() {}
+
+    public func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: CardStyle.rowCorner, style: .continuous)
+        content
+            .clipShape(shape)
+            .background(shape.fill(CardStyle.fill))
+            .overlay(shape.strokeBorder(CardStyle.stroke, lineWidth: 0.7))
     }
 }
 
@@ -873,6 +917,11 @@ extension MenuEntry {
     var leadsWithSymbol: Bool {
         if case .symbol = leading { return true }
         return false
+    }
+
+    var hasIcon: Bool {
+        if case .none = leading { return false }
+        return true
     }
 
     /// Whether the row's switch is on; nil for a row with no switch.

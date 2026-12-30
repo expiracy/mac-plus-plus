@@ -11,8 +11,8 @@ public protocol MenuTab: AnyObject {
     /// What the page is called where people read it ("Actions"): the switcher's tooltip and the
     /// back button of a page opened over it.
     var shownTitle: String { get }
-    /// The page's symbol in the switcher, drawn in one colour (the switcher sets its size and tint).
-    func icon() -> AnyView
+    /// The page's SF Symbol, in the switcher and in Settings' sidebar.
+    var symbol: String { get }
     /// Everything under the switcher, drawn without a bubble of its own.
     func page() -> AnyView
     /// Read state again: on open, on switching to the page, and once a second while it shows.
@@ -33,12 +33,24 @@ public protocol MenuTab: AnyObject {
     func subpage(_ name: String) -> TabbedMenuSubpage?
     /// Set by the dropdown: the page calls it to open one of its `subpage`s.
     var onOpenPage: (String) -> Void { get set }
-    /// The `subpage` holding the tool's settings, listed in the app's Settings; nil for none.
-    var settingsPage: String? { get }
+    /// The tool's settings, a page of the app's Settings window; nil for none.
+    var settings: ToolSettings? { get }
+}
+
+/// A tool's settings: a page of the app's Settings window, and the names of what is on it, which the
+/// window's search finds it by.
+public struct ToolSettings {
+    public let keywords: [String]
+    public let content: AnyView
+
+    public init(keywords: [String], content: AnyView) {
+        self.keywords = keywords
+        self.content = content
+    }
 }
 
 extension MenuTab {
-    public var settingsPage: String? { nil }
+    public var settings: ToolSettings? { nil }
     public var shownTitle: String { title }
 }
 #endif

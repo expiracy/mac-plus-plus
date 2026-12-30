@@ -40,8 +40,6 @@ public final class MacsPaneFeature {
 
     /// The names of MacsPane's own pages of the dropdown, for pictures of them.
     public static let pages = [NewShortcutModel.page]
-    /// MacsPane's settings page, opened from mac++'s Settings.
-    static let settingsPage = "macspane-settings"
 
     public init() {
         if let url = try? MacsPanePaths.configURL() {
@@ -61,14 +59,13 @@ public final class MacsPaneFeature {
             page?.onClose()
             model?.revealConfigFile()
         })
-        tab.pages = { [weak model, weak tab] name in
+        tab.pages = { [weak model] name in
             switch name {
             case NewShortcutModel.page: model?.newShortcutPage()
-            case Self.settingsPage: model?.settingsPage { tab?.onClose() }
             default: nil
             }
         }
-        tab.settingsPage = Self.settingsPage
+        tab.settings = model.settingsPage
         model.onOpenPage = { [weak tab] in tab?.onOpenPage($0) }
         self.tab = tab
         model.onEdit = { [weak self, weak model] draft in

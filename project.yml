@@ -23,6 +23,13 @@ targets:
       - path: App/AppIcon.icon
         type: file
         buildPhase: resources
+      # Opened by Settings' About page.
+      - path: LICENSE
+        buildPhase: resources
+      - path: NOTICE.md
+        buildPhase: resources
+      - path: LICENSES/GPL-3.0-or-later.txt
+        buildPhase: resources
     dependencies:
       - package: MacPlusPlus
         product: MacPlusPlusKit

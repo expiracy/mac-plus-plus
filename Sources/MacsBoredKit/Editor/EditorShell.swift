@@ -354,7 +354,7 @@ struct EmptyNote: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(RowCard(lifted: false))
+            .modifier(RowCard())
     }
 }
 

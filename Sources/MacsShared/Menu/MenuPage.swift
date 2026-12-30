@@ -409,8 +409,7 @@ public final class MenuPageTab: MenuTab {
 
     /// The tool's own pages, by name (`MenuTab.subpage`).
     public var pages: (String) -> TabbedMenuSubpage? = { _ in nil }
-    /// Which of `pages` holds the tool's settings, for the app's Settings.
-    public var settingsPage: String?
+    public var settings: ToolSettings?
     public var onOpenPage: (String) -> Void = { _ in }
 
     public init(model: MenuPageModel, help: HelpContent) {
@@ -422,7 +421,7 @@ public final class MenuPageTab: MenuTab {
 
     public var title: String { model.brand.name }
     public var shownTitle: String { model.brand.feature ?? model.brand.name }
-    public func icon() -> AnyView { AnyView(Image(systemName: model.brand.symbol)) }
+    public var symbol: String { model.brand.symbol }
     public func page() -> AnyView { AnyView(MenuPageView(model: model)) }
     public func refresh() { model.refresh() }
     public var changes: AnyPublisher<Void, Never> {

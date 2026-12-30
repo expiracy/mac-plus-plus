@@ -1,26 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
+// Modified for mac++ by James Gray, 2026-12-30: rows tied to Vorssaint's features removed; a card can
+// carry a note under its rows; SettingsPageLayout added from its pages' shared layout.
 
+#if canImport(AppKit)
 import SwiftUI
 
-/// One rounded group of related controls on a redesigned Settings page, with
-/// an optional heading. The same card the Dynamic Island page draws, so the
-/// pages read as one design.
-struct SettingsCard<Content: View>: View {
+/// One rounded group of related controls on a Settings page, with an optional
+/// heading, and an optional note under them.
+public struct SettingsCard<Content: View>: View {
     let title: String?
+    let note: String?
     let content: Content
 
-    init(title: String? = nil, @ViewBuilder content: () -> Content) {
+    public init(title: String? = nil, note: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.note = note
         self.content = content()
     }
 
-    var body: some View {
+    public var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             if let title {
-                Text(title).font(.headline)
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             }
             content
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -31,40 +41,32 @@ struct SettingsCard<Content: View>: View {
 /// Where a row's text column starts, so follow-up controls can line up with it.
 let settingsRowTextInset: CGFloat = 26 + 12
 
-/// Icon, title, one line of explanation and the control on the right. A nil
-/// symbol shows the app's own menu bar glyph, for rows about that icon.
-struct SettingsRow<Accessory: View>: View {
-    let symbol: String?
+/// Icon, title, a few words of explanation and the control on the right.
+public struct SettingsRow<Accessory: View>: View {
+    let symbol: String
     let title: String
-    let badge: String?
     let caption: String?
     let accessory: Accessory
 
-    init(symbol: String?, title: String, badge: String? = nil, caption: String? = nil,
-         @ViewBuilder accessory: () -> Accessory) {
+    public init(symbol: String, title: String, caption: String? = nil,
+                @ViewBuilder accessory: () -> Accessory) {
         self.symbol = symbol
         self.title = title
-        self.badge = badge
         self.caption = caption
         self.accessory = accessory()
     }
 
-    var body: some View {
+    public var body: some View {
         HStack(spacing: 12) {
-            iconTile
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 26, height: 26)
+                .background(Color.accentColor.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(title)
-                    if let badge {
-                        Text(badge)
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(Color.accentColor))
-                            .accessibilityHidden(true)
-                    }
-                }
+                Text(title)
                 if let caption {
                     Text(caption)
                         .font(.caption)
@@ -76,71 +78,11 @@ struct SettingsRow<Accessory: View>: View {
             accessory
         }
     }
-
-    @ViewBuilder
-    private var iconTile: some View {
-        if let symbol {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 26, height: 26)
-                .background(Color.accentColor.opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        } else {
-            // The menu bar draws the glyph white on a dark bar; the badge keeps
-            // that pairing so it reads as the same icon in both appearances.
-            MenuBarGlyph()
-                .frame(width: 17, height: 13)
-                .frame(width: 26, height: 26)
-                .background(Color.black.opacity(0.82),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        }
-    }
 }
 
-/// A switch for an option that needs another feature. While it cannot be
-/// used, its feature uninstalled or something else ruling it out, the option
-/// reads greyed and off, since a disabled switch looks like one that is just
-/// off, and a readable line under it says why.
-struct SettingsFeatureSwitchRow: View {
-    let symbol: String
-    let title: String
-    var caption: String? = nil
-    @Binding var isOn: Bool
-    let feature: AppFeature
-    /// False while something else rules the option out, as the caption says.
-    var enabled = true
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var features = FeatureRuntime.shared
-
-    var body: some View {
-        let installed = features.isAvailable(feature)
-        let usable = installed && enabled
-        VStack(alignment: .leading, spacing: 6) {
-            SettingsRow(symbol: symbol, title: title, caption: usable ? caption : nil) {
-                Toggle(title, isOn: usable ? $isOn : .constant(false)).labelsHidden().toggleStyle(.switch)
-            }
-            .disabled(!usable)
-            .saturation(usable ? 1 : 0)
-            .opacity(usable ? 1 : 0.45)
-            if !installed {
-                HStack(spacing: 10) {
-                    Text(feature.enableReason(l10n))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button(FeatureStrings.notchEditor(l10n.language).openFeatures) { feature.showInFeatures() }
-                        .controlSize(.small)
-                }
-                .padding(.leading, settingsRowTextInset)
-            } else if !usable, let caption {
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, settingsRowTextInset)
-            }
-        }
+extension SettingsRow where Accessory == EmptyView {
+    public init(symbol: String, title: String, caption: String? = nil) {
+        self.init(symbol: symbol, title: title, caption: caption) { EmptyView() }
     }
 }
 
@@ -148,26 +90,29 @@ struct SettingsFeatureSwitchRow: View {
 /// row fits on one line, under the title otherwise, and a menu there when the
 /// segments don't fit either. A row wider than its column would center the page
 /// and cut it on both sides.
-struct SettingsChoiceRow<Value: Hashable, Options: View>: View {
-    let symbol: String?
+public struct SettingsChoiceRow<Value: Hashable, Options: View>: View {
+    let symbol: String
     let title: String
+    let caption: String?
     @Binding var selection: Value
     let options: Options
 
-    init(symbol: String?, title: String, selection: Binding<Value>, @ViewBuilder options: () -> Options) {
+    public init(symbol: String, title: String, caption: String? = nil, selection: Binding<Value>,
+                @ViewBuilder options: () -> Options) {
         self.symbol = symbol
         self.title = title
+        self.caption = caption
         _selection = selection
         self.options = options()
     }
 
-    var body: some View {
+    public var body: some View {
         ViewThatFits(in: .horizontal) {
-            SettingsRow(symbol: symbol, title: title) {
+            SettingsRow(symbol: symbol, title: title, caption: caption) {
                 picker.pickerStyle(.segmented).fixedSize()
             }
             VStack(alignment: .leading, spacing: 8) {
-                SettingsRow(symbol: symbol, title: title) { EmptyView() }
+                SettingsRow(symbol: symbol, title: title, caption: caption)
                 ViewThatFits(in: .horizontal) {
                     picker.pickerStyle(.segmented).fixedSize()
                     picker.pickerStyle(.menu).fixedSize()
@@ -182,55 +127,26 @@ struct SettingsChoiceRow<Value: Hashable, Options: View>: View {
     }
 }
 
-/// A row whose choice is a menu: beside the title while the row fits on one
-/// line, under the title otherwise, lined up with its text, or with its icon
-/// when the menu is wider than the text leaves room for. A menu kept beside a
-/// title that has to wrap squeezes the title letter by letter, and a row
-/// wider than its column would center the page and cut it on both sides.
-struct SettingsMenuRow<Value: Hashable, Options: View>: View {
-    let symbol: String?
+/// A page of the Settings window: its title over its cards, scrolling once they are taller than it.
+public struct SettingsPageLayout<Content: View>: View {
     let title: String
-    @Binding var selection: Value
-    let options: Options
+    let content: Content
 
-    init(symbol: String?, title: String, selection: Binding<Value>, @ViewBuilder options: () -> Options) {
-        self.symbol = symbol
+    public init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
-        _selection = selection
-        self.options = options()
+        self.content = content()
     }
 
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            SettingsRow(symbol: symbol, title: title) { menu }
-            VStack(alignment: .leading, spacing: 8) {
-                SettingsRow(symbol: symbol, title: title) { EmptyView() }
-                // Only the menu's width decides here: a title too long for one
-                // line wraps above it either way.
-                ViewThatFits(in: .horizontal) {
-                    menu.padding(.leading, settingsRowTextInset)
-                    menu
-                }
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                content
             }
-        }
-    }
-
-    private var menu: some View {
-        Picker(title, selection: $selection) { options }.pickerStyle(.menu).labelsHidden().fixedSize()
-    }
-}
-
-/// A switch pushed to the trailing edge with its label at the leading one,
-/// so a shared control that carries its own label lines up with the rows
-/// around it on a redesigned page.
-struct TrailingSwitchToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 12) {
-            configuration.label
-            Spacer(minLength: 12)
-            Toggle(isOn: configuration.$isOn) { EmptyView() }
-                .labelsHidden()
-                .toggleStyle(.switch)
+            .frame(maxWidth: 760, alignment: .leading)
+            .padding(22)
+            .frame(maxWidth: .infinity)
         }
     }
 }
+#endif

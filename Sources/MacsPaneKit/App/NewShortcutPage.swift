@@ -138,8 +138,11 @@ struct NewShortcutView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 title("Keys")
-                SettingsSection(footer: keysNote) {
-                    KeysField(model: model)
+                KeysField(model: model).panelCard(padded: false)
+                if let keysNote {
+                    Text(keysNote).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
                 }
             }
             if config.windows.layoutCatalog.isEmpty && config.presets.isEmpty {
