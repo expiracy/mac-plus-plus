@@ -2,11 +2,13 @@ import AppKit
 
 /// The keyboard event tap: every key-down, key-up and modifier change passes through `KeyRouter`
 /// before the system acts on it. It also sees mouse buttons, for actions started by the middle or
-/// side buttons, and watches what is typed, for actions started by typing a few letters. It runs on its own thread with its own run loop, so a slow main
-/// thread (an app slow to answer Accessibility) never delays a key; the main thread only hands it a
-/// fresh `KeyRouter.Setup` when something changes, and hears back about triggers and the pause.
+/// side buttons, and watches what is typed, for actions started by typing a few letters.
+/// It runs on its own thread with its own run loop, so a slow main thread (an app slow to answer
+/// Accessibility) never delays a key; the main thread only hands it a fresh `KeyRouter.Setup` when
+/// something changes, and hears back about triggers and the pause.
 ///
-/// It sits at the HID level, ahead of other apps' global shortcuts, and needs Accessibility.
+/// It sits at the HID level, ahead of other apps' global shortcuts, and needs Accessibility. It is
+/// started and stopped from the main thread, and stopped means gone: no port left in the event chain.
 final class KeyboardTap {
     /// Marks events this app posts itself, so the tap lets them by.
     static let ownEventTag: Int64 = 0x4D4B_4244   // "MKBD"
@@ -14,16 +16,27 @@ final class KeyboardTap {
     /// Runs on the main thread when a decision needs the app (a trigger, the pause).
     var onDecision: (KeyDecision) -> Void = { _ in }
 
+    /// Runs on the main thread when macOS switched the tap off and it may not go back on (Accessibility
+    /// gone, or another login session on screen).
+    var onLost: () -> Void = {}
+
+    /// A tap in place: its port, and the run loop of the thread it runs on.
+    private struct Running {
+        let port: CFMachPort
+        let runLoop: CFRunLoop
+        let ended: DispatchSemaphore
+    }
+
     private let lock = NSLock()
+    private var _running: Running?
     private var _setup = KeyRouter.Setup(plan: .inactive, triggers: [], context: AppContext(),
                                          pauseKeys: nil, hyperKeyEnabled: false)
     private var router = KeyRouter()   // tap thread only
     private var typed = TypedLetters()   // tap thread only
     /// Mouse buttons whose click ran an action: their release goes nowhere too.
     private var takenButtons: Set<Int> = []   // tap thread only
-    private var port: CFMachPort?
-    private var thread: Thread?
-    private(set) var isRunning = false
+
+    var isRunning: Bool { lock.withLock { _running != nil } }
 
     var setup: KeyRouter.Setup {
         get { lock.lock(); defer { lock.unlock() }; return _setup }
@@ -46,26 +59,54 @@ final class KeyboardTap {
                                      eventsOfInterest: CGEventMask(mask), callback: keyboardTapCallback,
                                      userInfo: me)
         else { return false }
-        self.port = port
         let source = CFMachPortCreateRunLoopSource(nil, port, 0)
-        let thread = Thread {
+        let ready = DispatchSemaphore(value: 0), ended = DispatchSemaphore(value: 0)
+        router = KeyRouter()
+        typed.reset()
+        takenButtons = []
+        let thread = Thread { [weak self] in
+            self?.lock.withLock { self?._running = Running(port: port, runLoop: CFRunLoopGetCurrent(), ended: ended) }
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
             CGEvent.tapEnable(tap: port, enable: true)
+            ready.signal()
             CFRunLoopRun()
+            ended.signal()
         }
         thread.name = "MacsBored keyboard tap"
         thread.qualityOfService = .userInteractive
         thread.start()
-        self.thread = thread
-        isRunning = true
+        ready.wait()
         return true
+    }
+
+    /// Takes the tap out of the event chain and ends its thread.
+    func stop() {
+        let running = lock.withLock { () -> Running? in
+            defer { _running = nil }
+            return _running
+        }
+        guard let running else { return }
+        CGEvent.tapEnable(tap: running.port, enable: false)
+        CFMachPortInvalidate(running.port)
+        CFRunLoopStop(running.runLoop)
+        // The thread owns the router: it is done with it before another start resets it. It never waits
+        // on the main thread, so this is a moment.
+        _ = running.ended.wait(timeout: .now() + 1)
     }
 
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            // macOS switches a tap off when it is slow once; put it straight back.
-            if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            // macOS switches a tap off when it is slow once; put it straight back, if it may still run.
+            let port = lock.withLock { _running?.port }
+            let shouldRun = SessionActivitySupport.tapShouldRun(featureWanted: true,
+                                                                accessibilityGranted: AXIsProcessTrusted(),
+                                                                sessionIsActive: SessionActivity.shared.isActive)
+            switch SessionActivitySupport.disabledTapRecovery(tapHeld: port != nil, tapShouldRun: shouldRun) {
+            case .rearm: if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            case .tearDown: DispatchQueue.main.async { [weak self] in self?.onLost() }
+            case .leaveStopped: break
+            }
             return Unmanaged.passUnretained(event)
         case .keyDown, .keyUp, .flagsChanged:
             break

@@ -1,27 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
-// Modified for mac++ by James Gray, 2026-12-30: from FeatureVisibilitySupport.swift, keeping only the
-// router and its history; pages are the app's own rather than a fixed list of features.
+// Modified for mac++ by James Gray, 2026-12-30: from FeatureVisibilitySupport.swift, keeping
+// the page list, now mac++'s own, and the router with its history; sections within a page and hidden
+// pages removed.
 
 import Combine
 import Foundation
 
+/// The Settings pages. A page's raw value names it in `--open-settings`.
+enum SettingsPage: String, CaseIterable, Hashable {
+    case general, windows = "macspane", actions = "macsbored", help, about
+}
+
 /// Selects a Settings page, and remembers the ones visited for Back and Forward.
 final class SettingsRouter: ObservableObject {
-    @Published private(set) var page: String
+    static let shared = SettingsRouter()
+
+    @Published private(set) var page: SettingsPage = .general
     /// Fresh for every request, even one for the page already showing.
     @Published private(set) var requestID = UUID()
 
-    private var history: [String]
+    private var history: [SettingsPage] = [.general]
     private var historyIndex = 0
 
-    init(page: String) {
-        self.page = page
-        history = [page]
-    }
+    init() {}
 
     /// Show `page`. Anything that was ahead in the history goes, as in a browser.
-    func request(_ page: String) {
+    func request(_ page: SettingsPage) {
         if page != self.page {
             history.removeSubrange((historyIndex + 1)..<history.count)
             history.append(page)

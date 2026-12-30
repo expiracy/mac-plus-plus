@@ -7,7 +7,7 @@ import IOKit.ps
 /// Caps Lock. Each Accessibility call is held to a quarter of a second, so a busy app can't stall it.
 final class ContextReader {
     func read() -> AppContext {
-        let app = NSWorkspace.shared.frontmostApplication
+        let app = NSWorkspace.workingApp
         var context = AppContext(bundleID: app?.bundleIdentifier, appName: app?.localizedName,
                                  processID: app?.processIdentifier)
         if let pid = app?.processIdentifier, AXIsProcessTrusted() {

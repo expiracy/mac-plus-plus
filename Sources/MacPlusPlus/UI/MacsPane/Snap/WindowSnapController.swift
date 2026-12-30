@@ -56,7 +56,6 @@ final class WindowSnapController {
     private static let regrabAbandonDistance: CGFloat = 60
 
     private var dragMonitors: [GlobalEventMonitor] = []
-    private var authPoll: Timer?
 
     /// Asks the panel controller to host the notch on the screen under this point (it then feeds the
     /// new screen back through `updateNotchGeometry`). A drag emits no `.mouseMoved`, so the hover
@@ -64,9 +63,6 @@ final class WindowSnapController {
     var followPointer: ((CGPoint) -> Void)?
     /// The screen the current snap session's zones, pairings and ghost were built for.
     private var sessionScreen: NSScreen?
-
-    /// Fired when Accessibility trust flips to granted (so the menu/settings can refresh).
-    var onAuthorizationChange: (() -> Void)?
 
     init(host: WindowSnapHosting, config: WindowSnapConfig) {
         self.host = host
@@ -81,12 +77,10 @@ final class WindowSnapController {
     func activate() {
         guard config.enabled else { return }
         installMonitors()
-        startAuthPollIfNeeded()
     }
 
     func deactivate() {
         removeMonitors()
-        stopAuthPoll()
         preview.tearDown()
         host.windowSnap.cancel()
         host.setWindowDragActive(false)
@@ -105,7 +99,6 @@ final class WindowSnapController {
         } else if !newConfig.enabled && wasEnabled {
             deactivate()
         }
-        startAuthPollIfNeeded()
     }
 
     /// Provided by `MacsPaneNotchController` whenever the panel is (re)built for a screen. Caches the notch
@@ -114,33 +107,6 @@ final class WindowSnapController {
         notchScreen = screen
         notchPanelFrame = panelFrame
         notchGeometry = screen?.notchGeometry
-    }
-
-    // MARK: - Authorization
-
-    /// Surface the system prompt and open the Accessibility pane. Called from explicit user actions
-    /// (enabling snapping, the "Grant access" button), never on the mouse-down hot path.
-    func requestAuthorization() {
-        PermissionGrantPresenter.shared.requestAccessibility()
-        startAuthPollIfNeeded()
-    }
-
-    private func startAuthPollIfNeeded() {
-        guard config.enabled, !mover.isAuthorized, authPoll == nil else { return }
-        // macOS often flips trust without a relaunch; poll so the UI updates the moment it's granted.
-        authPoll = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] timer in
-            guard let self else { timer.invalidate(); return }
-            if self.mover.isAuthorized {
-                timer.invalidate()
-                self.authPoll = nil
-                self.onAuthorizationChange?()
-            }
-        }
-    }
-
-    private func stopAuthPoll() {
-        authPoll?.invalidate()
-        authPoll = nil
     }
 
     // MARK: - Mouse monitors

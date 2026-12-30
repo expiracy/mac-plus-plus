@@ -5,7 +5,7 @@ import SwiftUI
 /// before the picker opens, and the settings file. Snapping's own switch stays on MacsPane's page of
 /// the menu, beside its name.
 struct MacsPaneSettingsView: View {
-    @ObservedObject var model: MacsPaneModel
+    @ObservedObject var model: MacsPaneService
 
     var body: some View {
         SettingsPageLayout("Windows") {
@@ -27,12 +27,5 @@ struct MacsPaneSettingsView: View {
                 }
             }
         }
-    }
-}
-
-extension MacsPaneModel {
-    /// MacsPane's page of the Settings window.
-    var settingsPage: ToolSettings {
-        ToolSettings(keywords: ["Hold for", "Settings file"], content: AnyView(MacsPaneSettingsView(model: self)))
     }
 }

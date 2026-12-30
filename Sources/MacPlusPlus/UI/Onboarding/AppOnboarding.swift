@@ -1,81 +1,41 @@
 import AppKit
-import ApplicationServices
 import SwiftUI
-
-/// Whether mac++ has Accessibility (one grant covers both tools), read again once a second while
-/// something shows it.
-final class AccessWatch: ObservableObject {
-    @Published private(set) var granted = AXIsProcessTrusted()
-    /// Grant Access was clicked, so System Settings is open at the list.
-    @Published var asked = false
-    private var timer: Timer?
-
-    func start() {
-        guard timer == nil else { return }
-        granted = AXIsProcessTrusted()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            let now = AXIsProcessTrusted()
-            if now != self.granted { self.granted = now }
-        }
-    }
-
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-    }
-}
 
 /// mac++'s own onboarding steps before the tools' lessons: what mac++ is, and the one permission
 /// both tools need.
 final class WelcomeOnboarding: OnboardingPart {
-    private let access = AccessWatch()
-    private let tools: [MenuTab]
-    private let requestAccess: () -> Void
-
-    init(tools: [MenuTab], requestAccess: @escaping () -> Void) {
-        self.tools = tools
-        self.requestAccess = requestAccess
-    }
+    private let permissionDemand = UUID()
 
     var steps: [OnboardingStep] {
         [
             OnboardingStep(title: "Welcome to mac++", subtitle: "Two tools for your Mac, behind one icon in the menu bar.",
-                           symbol: "hand.wave.fill", hasBanner: true) { [tools] in
-                AnyView(WelcomeStep(tools: tools))
+                           symbol: "hand.wave.fill", hasBanner: true) {
+                AnyView(WelcomeStep())
             },
             OnboardingStep(title: "Permissions",
                            subtitle: "mac++ needs one, for both tools.",
-                           symbol: "key.horizontal.fill") { [access, requestAccess] in
-                AnyView(AccessStep(access: access, request: requestAccess))
+                           symbol: "key.horizontal.fill") {
+                AnyView(AccessStep())
             },
         ]
     }
 
-    /// The grant is read once a second only while its step shows.
+    /// The grant is read quickly only while its step shows.
     func didShow(step: Int?) {
-        if step == 1 { access.start() } else { access.stop() }
+        Permissions.shared.setActivePermissionSurface(permissionDemand, visible: step == 1)
     }
 
     func finish() {}
-    func close() { access.stop() }
+    func close() { didShow(step: nil) }
 }
 
 /// The last step, after every tool's lessons: where mac++ lives, and Open at login.
 final class MenuBarOnboarding: OnboardingPart {
-    private let showMenu: () -> Void
-    private let setOpenAtLogin: (Bool) -> Void
-
-    init(showMenu: @escaping () -> Void, setOpenAtLogin: @escaping (Bool) -> Void) {
-        self.showMenu = showMenu
-        self.setOpenAtLogin = setOpenAtLogin
-    }
-
     var steps: [OnboardingStep] {
         [
             OnboardingStep(title: "You're all set", subtitle: "Both tools are ready in your menu bar.",
-                           symbol: "menubar.arrow.up.rectangle", hasBanner: true) { [showMenu, setOpenAtLogin] in
-                AnyView(DoneStep(showMenu: showMenu, setOpenAtLogin: setOpenAtLogin))
+                           symbol: "menubar.arrow.up.rectangle", hasBanner: true) {
+                AnyView(DoneStep())
             },
         ]
     }
@@ -89,14 +49,13 @@ final class MenuBarOnboarding: OnboardingPart {
 
 /// What mac++ is: its mark on the banner, then a line for each tool and how the menu works.
 private struct WelcomeStep: View {
-    let tools: [MenuTab]
-
     var body: some View {
         VStack(spacing: 0) {
             OnboardingBanner(markWidth: 100, title: "mac++",
                              line: "Two tools for your Mac, behind one icon in the menu bar.", height: 220)
             VStack(alignment: .leading, spacing: 16) {
-                ForEach(tools, id: \.help.name) { FeatureRow($0.symbol, $0.help.name, $0.help.tagline) }
+                FeatureRow(AppFeature.windows.symbol, AppFeature.windows.tool, MacsPaneHelp.tagline)
+                FeatureRow(AppFeature.actions.symbol, AppFeature.actions.tool, MacsBoredHelp.tagline)
                 FeatureRow("menubar.rectangle", "One icon, one menu",
                            "Click mac++'s apple in the menu bar. Each tool has a page of the menu: switch between them at its top, or with ⌘1 and ⌘2.")
                 FeatureRow("graduationcap.fill", "A lesson for each tool",
@@ -108,8 +67,9 @@ private struct WelcomeStep: View {
 }
 
 private struct AccessStep: View {
-    @ObservedObject var access: AccessWatch
-    let request: () -> Void
+    @ObservedObject private var permissions = Permissions.shared
+    /// Grant Access was clicked, so System Settings is open at the list.
+    @State private var asked = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -117,9 +77,9 @@ private struct AccessStep: View {
                 Text("What both tools need")
                     .font(.headline)
                 VStack(alignment: .leading, spacing: 8) {
-                    PermissionRow(name: "Accessibility", granted: access.granted) {
-                        access.asked = true
-                        request()
+                    PermissionRow(name: "Accessibility", granted: permissions.accessibility) {
+                        asked = true
+                        permissions.requestAccessibility()
                     }
                     Text("MacsPane moves other apps' windows through it, and MacsBored sees keys before macOS acts on them. mac++ reads nothing else.")
                         .font(.caption)
@@ -134,16 +94,16 @@ private struct AccessStep: View {
 
             HStack(alignment: .top, spacing: 18) {
                 LessonStep(title: "Click Grant Access", detail: "System Settings opens at the Accessibility list.",
-                           done: access.asked || access.granted)
+                           done: asked || permissions.accessibility)
                 LessonStep(title: "Switch mac++ on",
                            detail: "If it isn't in the list, drag it in from the box under the window.",
-                           done: access.granted)
+                           done: permissions.accessibility)
                 LessonStep(title: "Come back here",
-                           detail: "This step notices as soon as it's on.", done: access.granted)
+                           detail: "This step notices as soon as it's on.", done: permissions.accessibility)
             }
             .onboardingCard()
 
-            Text(access.granted
+            Text(permissions.accessibility
                     ? "All set: MacsPane can move your windows and MacsBored can see your keys."
                     : "Until it's on, dragging a window to the notch does nothing and macOS keeps every shortcut. You can grant it later from the menu.")
                 .font(.caption)
@@ -156,10 +116,6 @@ private struct AccessStep: View {
 }
 
 private struct DoneStep: View {
-    let showMenu: () -> Void
-    let setOpenAtLogin: (Bool) -> Void
-    @State private var openAtLogin = LoginItem.isEnabled
-
     var body: some View {
         VStack(spacing: 0) {
             OnboardingBanner(markWidth: 130, title: "You're all set",
@@ -175,20 +131,12 @@ private struct DoneStep: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 60)
-                Button("Show Me", action: showMenu)
+                Button("Show Me") { appDelegate()?.openPanel() }
                     .help("Open the menu under the apple")
             }
             .padding(.top, 36)
 
-            SettingsRow(symbol: "power", title: "Open at login", caption: "So both tools are ready whenever you are.") {
-                Toggle("Open mac++ at login", isOn: Binding(get: { openAtLogin }, set: { on in
-                    setOpenAtLogin(on)
-                    openAtLogin = LoginItem.isEnabled
-                }))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-            }
+            LaunchAtLoginRow(caption: "So both tools are ready whenever you are.", controlSize: .small)
             .onboardingCard(padding: 12)
             .padding(.horizontal, 28)
             .padding(.top, 28)

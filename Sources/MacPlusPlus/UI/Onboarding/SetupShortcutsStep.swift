@@ -5,7 +5,7 @@ import SwiftUI
 /// step is showing, your shortcuts don't run in other apps: the keys come here, move the sample window
 /// you clicked, and record new keys for a suggestion.
 final class SetupShortcutsModel: ObservableObject {
-    let app: MacsPaneModel
+    let app: MacsPaneService
     let lesson: WindowsLessonModel
     /// The sample window the keys move, as clicking a window makes it the one you're in.
     @Published var focused = WindowsLessonModel.apps[0].name
@@ -19,7 +19,7 @@ final class SetupShortcutsModel: ObservableObject {
     private var pressCount = 0
     private var monitor: Any?
 
-    init(app: MacsPaneModel) {
+    init(app: MacsPaneService) {
         self.app = app
         lesson = WindowsLessonModel(config: app.config)
     }
@@ -105,7 +105,7 @@ final class SetupShortcutsModel: ObservableObject {
 
 struct SetupShortcutsStep: View {
     @ObservedObject var model: SetupShortcutsModel
-    @ObservedObject var app: MacsPaneModel
+    @ObservedObject var app: MacsPaneService
     @ObservedObject var lesson: WindowsLessonModel
 
     init(model: SetupShortcutsModel) {

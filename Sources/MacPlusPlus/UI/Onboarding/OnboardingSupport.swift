@@ -43,8 +43,23 @@ final class OnboardingModel: ObservableObject {
 
     init(parts: [OnboardingPart], startAt part: Int = 0) {
         self.parts = parts
-        current = parts.prefix(part).reduce(0) { $0 + $1.steps.count }
+        current = Self.firstStep(of: part, in: parts)
         announce()
+    }
+
+    /// The whole app's onboarding: mac++'s welcome and Accessibility, each tool's lessons in the order of
+    /// `AppFeature`, then the menu bar.
+    @MainActor static func appParts() -> [OnboardingPart] {
+        [WelcomeOnboarding(), MacsPaneOnboarding(app: .shared), MacsBoredOnboarding(model: .shared), MenuBarOnboarding()]
+    }
+
+    /// Goes to the first step of the part at `part`.
+    func start(at part: Int) {
+        current = Self.firstStep(of: part, in: parts)
+    }
+
+    private static func firstStep(of part: Int, in parts: [OnboardingPart]) -> Int {
+        parts.prefix(part).reduce(0) { $0 + $1.steps.count }
     }
 
     /// Every step, with the part it belongs to and its place in that part.
@@ -72,40 +87,4 @@ final class OnboardingModel: ObservableObject {
             part.didShow(step: p == showing.part ? showing.index : nil)
         }
     }
-}
-
-/// Opens the onboarding window, one at a time. Closing it, finished or not, counts as done, so it
-/// doesn't open at launch again; Settings and each tool's Help bring it back.
-final class OnboardingController {
-    private let window = AppWindowController()
-    private var model: OnboardingModel?
-    /// The window closed, finished or not.
-    var onClose: () -> Void = {}
-
-    init() {
-        window.onClose = { [weak self] in
-            self?.model?.close()
-            self?.model = nil
-            self?.onClose()
-        }
-    }
-
-    var isShown: Bool { window.isShown }
-
-    /// Show the onboarding made of `parts`, at the first step of the part at `part`.
-    func show(parts: [OnboardingPart], startAt part: Int = 0) {
-        if let model, window.isShown {
-            model.current = model.parts.prefix(part).reduce(0) { $0 + $1.steps.count }
-            window.front()
-            return
-        }
-        let model = OnboardingModel(parts: parts, startAt: part)
-        model.onDone = { [weak self] in self?.window.close() }
-        self.model = model
-        window.show(title: "mac++ onboarding", size: OnboardingView.size, showsInDock: true) {
-            OnboardingView(model: model)
-        }
-    }
-
-    func close() { window.close() }
 }

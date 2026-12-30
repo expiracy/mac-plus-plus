@@ -461,7 +461,7 @@ struct KeyRecorderField: View {
     /// Drawn large, as New Shortcut's keys are, showing these keys (and clearing them with its x).
     var large: [KeyCombo]? = nil
     var onClear: () -> Void = {}
-    let model: MacsBoredModel
+    let model: MacsBoredService
     @State private var held: KeyCombo.Modifiers = []
     @State private var monitor: Any?
     /// A modifier pressed on its own, and when: a tap if it's let go soon, with no key between.

@@ -9,7 +9,7 @@ final class NewShortcutModel: ObservableObject {
     /// The page's name in the dropdown.
     static let page = "macspane-new-shortcut"
 
-    let app: MacsPaneModel
+    let app: MacsPaneService
     @Published private(set) var keys: KeyShortcut?
     @Published private(set) var recording = false
     @Published private(set) var hint: String?
@@ -18,7 +18,7 @@ final class NewShortcutModel: ObservableObject {
     /// Presets chosen with the switch, before any is picked.
     @Published private var presetsChosen = false
 
-    init(app: MacsPaneModel) {
+    init(app: MacsPaneService) {
         self.app = app
     }
 
@@ -119,14 +119,13 @@ final class NewShortcutModel: ObservableObject {
     }
 }
 
-extension MacsPaneModel {
-    /// The dropdown's "New shortcut" page.
-    func newShortcutPage() -> TabbedMenuSubpage {
+extension MacsPaneService {
+    /// The panel's "New shortcut" page.
+    func newShortcutPage() -> MenuPanelSubpage {
         let page = NewShortcutModel(app: self)
-        return TabbedMenuSubpage(title: "New Shortcut", content: AnyView(NewShortcutView(model: page)),
-                                 changes: page.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
-                                 keyDown: { [weak page] in page?.keyDown($0) ?? false },
-                                 bar: AnyView(NewShortcutBar(model: page)))
+        return MenuPanelSubpage(title: "New Shortcut", content: AnyView(NewShortcutView(model: page)),
+                                keyDown: { [weak page] in page?.keyDown($0) ?? false },
+                                bar: AnyView(NewShortcutBar(model: page)))
     }
 }
 

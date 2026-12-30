@@ -37,11 +37,11 @@ final class MacsBoredOnboarding: ObservableObject, OnboardingPart {
         }
     }
 
-    let model: MacsBoredModel
+    let model: MacsBoredService
     /// The remote-desktop apps ticked on the last step; every installed one to start with.
     @Published var picked: Set<String>
 
-    init(model: MacsBoredModel) {
+    init(model: MacsBoredService) {
         self.model = model
         picked = Set(Self.installed.map(\.bundleID))
     }
@@ -77,7 +77,7 @@ final class MacsBoredOnboarding: ObservableObject, OnboardingPart {
 /// One of MacsBored's onboarding steps.
 struct MacsBoredSetupView: View {
     @ObservedObject var part: MacsBoredOnboarding
-    @ObservedObject var model: MacsBoredModel
+    @ObservedObject var model: MacsBoredService
     let step: MacsBoredOnboarding.Step
 
     private var installed: [AppRef] { MacsBoredOnboarding.installed }

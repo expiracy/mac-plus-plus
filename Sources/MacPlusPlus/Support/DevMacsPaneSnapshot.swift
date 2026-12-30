@@ -54,7 +54,7 @@ enum DevMacsPaneSnapshot {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("macspane-snapshot-\(UUID()).json")
         let store = MacsPaneConfigStore(url: url, seed: { seed })
-        let model = MacsPaneModel(store: store)
+        let model = MacsPaneService(store: store)
         let host = MacsPaneSnapHost(config: seed, recents: RecentWindowsService())
         host.notchSize = CGSize(width: 185, height: 32)
         host.screenWidth = 1512
@@ -109,14 +109,9 @@ enum DevMacsPaneSnapshot {
             ("new-shortcut", menuWindow(newShortcut(model), dark: false)),
             ("new-shortcut-dark", menuWindow(newShortcut(model), dark: true)),
             ("new-shortcut-preset", menuWindow(newShortcut(model, preset: true), dark: true)),
-            ("grant", menuWindow(PermissionDropdownView(
-                grant: .accessibility, appName: "mac++",
-                appURL: URL(fileURLWithPath: "/Applications/mac++.app"),
-                model: PermissionGrantModel(grant: .accessibility, isGranted: { false }, prompt: nil)), dark: false)),
-            ("grant-done", menuWindow(PermissionDropdownView(
-                grant: .accessibility, appName: "mac++",
-                appURL: URL(fileURLWithPath: "/Applications/mac++.app"),
-                model: PermissionGrantModel(grant: .accessibility, isGranted: { true }, prompt: nil)), dark: true)),
+            ("grant", menuWindow(guideCard(PermissionGuideModel()), dark: false)),
+            ("grant-stale", menuWindow(guideCard(PermissionGuideModel(stale: true)), dark: false)),
+            ("grant-done", menuWindow(guideCard(PermissionGuideModel(granted: true)), dark: true)),
         ]
         // The two notch shots show one live host at two moments, so each is written when it is taken.
         let notch = notchWindow(host)
@@ -171,7 +166,12 @@ enum DevMacsPaneSnapshot {
 
     /// The box editor over a 14" screen: a preset with one app chosen and one box still empty and selected,
     /// a saved layout, and a new layout before anything is drawn.
-    @MainActor private static func editorShots(_ model: MacsPaneModel) -> [(String, NSWindow)] {
+    @MainActor private static func guideCard(_ model: PermissionGuideModel) -> some View {
+        PermissionGuideCard(model: model, appURL: URL(fileURLWithPath: "/Applications/mac++.app"), scoped: false,
+                            onStartOver: {}, onClose: {})
+    }
+
+    @MainActor private static func editorShots(_ model: MacsPaneService) -> [(String, NSWindow)] {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let visible = CGRect(x: 0, y: 0, width: 1512, height: 944)
         // One seed throughout: each read makes presets with new ids, which its shortcuts would miss.
@@ -240,13 +240,13 @@ enum DevMacsPaneSnapshot {
     }
 
     /// The real dropdown, with the Accessibility warning in place of live state.
-    private static func busyContent(_ model: MacsPaneModel) -> MenuPageContent {
+    private static func busyContent(_ model: MacsPaneService) -> MenuPageContent {
         var content = MacsPaneMenu.content(model)
         content.warnings = [.warning("Snapping needs Accessibility", actionTitle: "Grant") {}]
         return content
     }
 
-    private static func quietContent(_ model: MacsPaneModel) -> MenuPageContent {
+    private static func quietContent(_ model: MacsPaneService) -> MenuPageContent {
         var content = MacsPaneMenu.content(model)
         content.warnings = []
         return content
@@ -264,7 +264,7 @@ enum DevMacsPaneSnapshot {
 
     /// The notch's Undo activity, open, for the "Coding" preset: its two halves on the widened notch, as
     /// they settle (the live one is Core Animation layers, which an offscreen snapshot cannot draw).
-    @MainActor private static func undoActivity(_ model: MacsPaneModel) -> some View {
+    @MainActor private static func undoActivity(_ model: MacsPaneService) -> some View {
         let m = EnvironmentValues().notchMetrics
         let width = 185 + 2 * UndoPromptController.wing
         return HStack(spacing: 0) {
@@ -304,7 +304,7 @@ enum DevMacsPaneSnapshot {
 
     /// The New Shortcut page at the dropdown's width, on its background.
     /// With `preset`, the first preset picked rather than the first layout.
-    @MainActor private static func newShortcut(_ model: MacsPaneModel, preset: Bool = false) -> some View {
+    @MainActor private static func newShortcut(_ model: MacsPaneService, preset: Bool = false) -> some View {
         let page = NewShortcutModel(app: model)
         if preset, let first = model.config.presets.first { page.pickPreset(first.id) }
         return NewShortcutView(model: page)

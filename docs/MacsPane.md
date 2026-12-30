@@ -93,10 +93,10 @@ prints the schema. Files from before keys were text are rewritten in this shape 
 
 ## How it's put together
 
-| Target | What it holds |
+| Folder | What it holds |
 |---|---|
-| `MacsPaneCore` | Pure logic with no AppKit: layouts, presets, snap zones, the picker's geometry, and the config file. Unit-tested. |
-| `MacsPaneKit` | The app: the drag tracker (global mouse monitors, never consuming events), the notch panel and picker, Accessibility window moves, MacsPane's page of the dropdown, the box editor, its lessons and its help text. `MacsPaneFeature` is what mac++ starts. |
+| `Services/MacsPane` | `MacsPaneService`, which mac++ runs, over the layouts, presets, snap zones, shortcuts and config file (pure logic, unit-tested) and the Accessibility window moves. |
+| `UI/MacsPane` | The drag tracker (global mouse monitors, never consuming events), the notch panel and picker, and the box editor. Its tab of the panel is `UI/MenuPanel/MacsPaneSection.swift`, its lessons are in `UI/Onboarding` and its Help in `UI/HelpPages.swift`. |
 
 `mac-plus-plus --snapshot-macspane <dir>` renders each surface (the dropdown, the notch states, the box editor,
 its onboarding lessons and the permission card) to PNGs without touching your windows.

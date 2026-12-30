@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 
 /// The Hyper key: Caps Lock is remapped (with `hidutil`, for this login session) to F18, which the
 /// keyboard tap turns into ⌃⌥⇧⌘ held together. Switching it off, or quitting, puts Caps Lock back.
@@ -36,16 +35,5 @@ enum HyperKeyMapping {
         guard (try? process.run()) != nil else { return nil }
         process.waitUntilExit()
         return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
-    }
-}
-
-enum Accessibility {
-    static var isTrusted: Bool { AXIsProcessTrusted() }
-
-    /// As MacsPane asks: macOS's own prompt, the Accessibility list in System Settings, and a
-    /// dropdown under that window holding the app's icon to drag into the list. `onGranted` runs once
-    /// the switch is on.
-    static func request(onGranted: (() -> Void)? = nil) {
-        PermissionGrantPresenter.shared.requestAccessibility(onGranted: onGranted)
     }
 }

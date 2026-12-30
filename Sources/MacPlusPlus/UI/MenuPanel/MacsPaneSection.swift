@@ -10,10 +10,23 @@ import SwiftUI
 /// and Settings).
 enum MacsPaneMenu {
     static let brand = MenuPageBrand(name: "MacsPane", logo: { AnyView(MacsPaneLogo(size: $0)) },
-                                    symbol: "rectangle.split.2x1",
-                                    feature: "Windows")
+                                    symbol: AppFeature.windows.symbol,
+                                    feature: AppFeature.windows.title)
 
-    static func content(_ model: MacsPaneModel) -> MenuPageContent {
+    @MainActor static func makeTab() -> MenuPageTab {
+        let service = MacsPaneService.shared
+        let page = MenuPageModel(brand: brand) { [weak service] in service.map(content) ?? MenuPageContent() }
+        // Help shows the settings file in Finder, closing the panel first.
+        let help = MacsPaneHelp.content { [weak page, weak service] in
+            page?.onClose()
+            service?.revealConfigFile()
+        }
+        return MenuPageTab(feature: .windows, model: page, help: help) { [weak service] name in
+            name == NewShortcutModel.page ? service?.newShortcutPage() : nil
+        }
+    }
+
+    static func content(_ model: MacsPaneService) -> MenuPageContent {
         var content = MenuPageContent()
         content.primary = .toggle("Snap windows dragged to the top", symbol: "rectangle.3.group",
                                   isOn: model.config.snap.enabled, primary: true) { [weak model] in
@@ -50,7 +63,7 @@ enum MacsPaneMenu {
     /// Click a preset to apply it; its pencil opens it in the editor. "New preset" opens a menu of two
     /// ways to make one: from the current desktop saves the windows on this screen as one, apps and all,
     /// and names it in place; "Draw one…" opens the editor.
-    private static func presetGroup(_ model: MacsPaneModel) -> MenuGroup {
+    private static func presetGroup(_ model: MacsPaneService) -> MenuGroup {
         let rows = model.config.presets.map { preset in
             let slots = preset.slots.filter { !$0.isRemoved }
             var row = MenuEntry.command(preset.name, symbol: "square.grid.2x2", key: "preset-\(preset.id)",
@@ -82,7 +95,7 @@ enum MacsPaneMenu {
     /// Every shortcut in one place: what it runs, drawn as its preset or its layout with the box picked
     /// out, its keys and its switch. The pencil opens it in the editor; the bin takes the shortcut away.
     /// The + opens the "New shortcut" page.
-    private static func shortcutGroup(_ model: MacsPaneModel) -> MenuGroup {
+    private static func shortcutGroup(_ model: MacsPaneService) -> MenuGroup {
         let config = model.config
         let rows = config.shortcutList.compactMap { assigned -> MenuEntry? in
             let action = assigned.action
@@ -119,7 +132,9 @@ enum MacsPaneMenu {
         }
         // Opens the "New shortcut" page: press the keys, pick a box or a preset.
         let new = MenuEntry.command("New shortcut", symbol: "plus", key: "shortcut-new", keepsOpen: true) {
-            [weak model] in model?.onOpenPage?(NewShortcutModel.page)
+            [weak model] in
+            guard let model else { return }
+            MainActor.assumeIsolated { MenuPanelFocus.shared.open(NewShortcutModel.page, model.newShortcutPage()) }
         }
         return MenuGroup(title: "Shortcuts", rows: rows, add: new, empty: "None yet.")
     }
@@ -128,7 +143,7 @@ enum MacsPaneMenu {
     /// notch picker. "New layout" opens a menu of two ways to make one: from the
     /// current desktop saves the windows on this screen as one and names it in place; "Draw one…" starts
     /// an empty one.
-    private static func layoutGroup(_ model: MacsPaneModel) -> MenuGroup {
+    private static func layoutGroup(_ model: MacsPaneService) -> MenuGroup {
         let offered = model.config.windows.dragBarLayoutIDs
         let rows = model.config.windows.layoutCatalog.map { layout in
             var row = MenuEntry.toggle(layout.name, symbol: "rectangle.dashed", isOn: offered.contains(layout.id),

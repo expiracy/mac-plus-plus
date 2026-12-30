@@ -1,61 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
-// Modified for mac++ by James Gray, 2026-12-30: the window's sidebar, search and navigation kept, over
-// pages the app hands in; every feature page, updates, release notes, support and translations
-// removed. The sidebar's items are from SettingsSidebarSupport.swift.
+// Modified for mac++ by James Gray, 2026-12-30: the window's sidebar, search and navigation kept; the
+// pages are mac++'s own, and every feature page, updates, release notes, support and translations are
+// removed.
 
 import AppKit
 import SwiftUI
 
-/// A page of the Settings window, a row of its sidebar.
-struct SettingsSidebarItem: Identifiable {
-    let id: String
-    let title: String
-    let icon: String
-    /// The settings on the page, by the names it shows them under: search finds the page by them.
-    let keywords: [String]
-    let content: AnyView
-
-    init(id: String, title: String, icon: String, keywords: [String] = [], content: AnyView) {
-        self.id = id
-        self.title = title
-        self.icon = icon
-        self.keywords = keywords
-        self.content = content
-    }
-
-    var searchItem: SettingsSearchItem {
-        SettingsSearchItem(page: id, title: title, icon: icon, keywords: keywords)
-    }
-}
-
-/// A category in the sidebar.
-struct SettingsSidebarSection: Identifiable {
-    let title: String
-    let items: [SettingsSidebarItem]
-    var id: String { title }
-
-    init(title: String, items: [SettingsSidebarItem]) {
-        self.title = title
-        self.items = items
-    }
-}
-
 /// The Settings window: its pages in a sidebar that can be searched, and the one chosen beside it.
 struct SettingsView: View {
-    let sections: [SettingsSidebarSection]
-    @ObservedObject var router: SettingsRouter
+    @ObservedObject private var router = SettingsRouter.shared
     @State private var searchQuery = ""
     @State private var activeSearchIndex: Int?
     @State private var collapsedSectionIDs: Set<String> = []
     /// The row just picked in the sidebar, until the router has taken it.
-    @State private var sidebarPick: String?
+    @State private var sidebarPick: SettingsPage?
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @FocusState private var sidebarSearchFocused: Bool
 
-    private var items: [SettingsSidebarItem] { sections.flatMap(\.items) }
-
-    private var sidebarSelection: Binding<String?> {
+    private var sidebarSelection: Binding<SettingsPage?> {
         Binding(
             get: { sidebarPick ?? router.page },
             // The list sets its selection during a view update, where the
@@ -69,16 +32,20 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        let groups = SettingsSearchSupport.groupedMatchingItems(query: searchQuery, items: items.map(\.searchItem))
+        let groups = SettingsSearchSupport.groupedMatchingItems(query: searchQuery, items: SettingsDirectory.items.map(\.searchItem))
         let results = groups.flatMap { ($0.parentMatches ? [$0.page] : []) + $0.suggestions }
 
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebar(groups: groups, results: results)
                 .navigationSplitViewColumnWidth(min: 198, ideal: 210, max: 240)
         } detail: {
-            items.first { $0.id == router.page }?.content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .id(router.page)
+            // Reports the space it was given, and next to none when asked for an ideal size, so no
+            // page can grow the window.
+            GeometryReader { geometry in
+                SettingsPageView(page: router.page)
+                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+                    .id(router.page)
+            }
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar {
@@ -97,20 +64,18 @@ struct SettingsView: View {
                 Button { router.goBack() } label: {
                     Label("Back", systemImage: "chevron.backward")
                 }
-                .keyboardShortcut("[", modifiers: .command)
                 .disabled(!router.canGoBack)
-                .help("Back")
+                .help("Back (⌘[)")
 
                 Button { router.goForward() } label: {
                     Label("Forward", systemImage: "chevron.forward")
                 }
-                .keyboardShortcut("]", modifiers: .command)
                 .disabled(!router.canGoForward)
-                .help("Forward")
+                .help("Forward (⌘])")
             }
         }
-        .frame(minWidth: SettingsWindowController.minContentSize.width, maxWidth: .infinity,
-               minHeight: SettingsWindowController.minContentSize.height, maxHeight: .infinity)
+        .frame(minWidth: SettingsWindowSupport.minContentWidth, maxWidth: .infinity,
+               minHeight: SettingsWindowSupport.minContentHeight, maxHeight: .infinity)
         .onChange(of: searchQuery) { _, _ in activeSearchIndex = results.isEmpty ? nil : 0 }
         .onChange(of: router.requestID) { _, _ in
             searchQuery = ""
@@ -171,7 +136,7 @@ struct SettingsView: View {
         .onChange(of: sidebarPick) { _, picked in
             guard let picked else { return }
             sidebarPick = nil
-            if items.contains(where: { $0.id == picked }) { router.request(picked) }
+            router.request(picked)
         }
         .background {
             SearchKeyMonitor(customSearchFocused: sidebarSearchFocused) { keyCode in
@@ -181,13 +146,13 @@ struct SettingsView: View {
     }
 
     private func expandSelectedSection() {
-        guard let section = sections.first(where: { $0.items.contains { $0.id == router.page } }) else { return }
+        guard let section = SettingsDirectory.sections.first(where: { $0.items.contains { $0.id == router.page } }) else { return }
         collapsedSectionIDs.remove(section.id)
     }
 
     @ViewBuilder
     private var normalSidebarRows: some View {
-        ForEach(sections) { section in
+        ForEach(SettingsDirectory.sections) { section in
             Section {
                 if !collapsedSectionIDs.contains(section.id) {
                     ForEach(section.items) { item in
@@ -336,22 +301,31 @@ struct SettingsView: View {
 
 // MARK: - About
 
+/// One page of the window, on its own (a picture of it leaves the sidebar out).
+struct SettingsPageView: View {
+    let page: SettingsPage
+
+    var body: some View {
+        switch page {
+        case .general: GeneralSettings()
+        case .windows: MacsPaneSettingsView(model: .shared)
+        case .actions: MacsBoredSettingsView(model: .shared)
+        case .help: HelpSettings()
+        case .about: AboutSettings()
+        }
+    }
+}
+
 /// The About page: which mac++ this is, whose work it is, and the licences it comes under.
 struct AboutSettings: View {
-    let version: String
-
-    init(version: String) {
-        self.version = version
-    }
-
     var body: some View {
         SettingsPageLayout("About") {
             VStack(spacing: 14) {
                 MacPlusPlusLogo(size: 76)
                 VStack(spacing: 3) {
-                    Text("mac++")
+                    Text(AppInfo.name)
                         .font(.title2.bold())
-                    Text(version)
+                    Text(AppInfo.versionLine)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
@@ -359,7 +333,7 @@ struct AboutSettings: View {
                 Text("MacsPane and MacsBored, behind one icon.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                Link("View Source on GitHub", destination: Self.source)
+                Link("View Source on GitHub", destination: AppInfo.repositoryURL)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
@@ -367,20 +341,17 @@ struct AboutSettings: View {
             SettingsCard(title: "License") {
                 Text("Copyright © 2026 James Gray. mac++ is free software under the GNU Affero General Public License, version 3 or later: you may share and change it under the same terms. It comes with no warranty, to the extent the law allows.")
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Its panel, Settings window and onboarding are modified from Vorssaint, copyright © 2026 Vorssaint, under the GNU General Public License, version 3 or later. mac++ is not affiliated with or endorsed by Vorssaint.")
+                Text("Its structure, panel, Settings window and onboarding are modified from Vorssaint, copyright © 2026 Vorssaint, under the GNU General Public License, version 3 or later. mac++ is not affiliated with or endorsed by Vorssaint.")
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
                     document("mac++ License", bundled: "LICENSE", at: "LICENSE")
                     document("Vorssaint License", bundled: "GPL-3.0-or-later.txt", at: "LICENSES/GPL-3.0-or-later.txt")
                     document("Notices", bundled: "NOTICE.md", at: "NOTICE.md")
-                    Link("Vorssaint on GitHub", destination: Self.vorssaint)
+                    Link("Vorssaint on GitHub", destination: AppInfo.vorssaintURL)
                 }
             }
         }
     }
-
-    private static let source = URL(string: "https://github.com/expiracy/mac-plus-plus")!
-    private static let vorssaint = URL(string: "https://github.com/vorssaint/vorssaint-utils")!
 
     /// The copy in the app, opened as text; the repository's when run without an app bundle.
     private func document(_ title: String, bundled: String, at path: String) -> some View {
@@ -389,7 +360,7 @@ struct AboutSettings: View {
                let editor = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") {
                 NSWorkspace.shared.open([file], withApplicationAt: editor, configuration: .init())
             } else {
-                NSWorkspace.shared.open(Self.source.appendingPathComponent("blob/main").appendingPathComponent(path))
+                NSWorkspace.shared.open(AppInfo.repositoryURL.appendingPathComponent("blob/main").appendingPathComponent(path))
             }
         }
     }

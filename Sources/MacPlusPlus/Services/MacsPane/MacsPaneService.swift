@@ -1,10 +1,20 @@
 import AppKit
 
-/// MacsPane's state and everything its menu and settings window can do: apply, save, rename and
-/// delete presets and layouts, choose the drag bar's layouts, switch snapping.
+/// MacsPane, mac++'s window manager, and everything its panel tab and Settings page can do: apply,
+/// save, rename and delete presets and layouts, choose the drag bar's layouts, switch snapping. The
+/// only thing at the notch is the drag: a window dragged to the top opens the snap picker there.
 /// Window moves go through `SmartWindowsViewModel` (presets) and the drag controller (snaps).
-/// Main thread only.
-final class MacsPaneModel: ObservableObject {
+/// `FeatureRuntime` starts it. Main thread only.
+final class MacsPaneService: ObservableObject {
+    static let shared = MacsPaneService(store: MacsPaneConfigStore(url: configURL))
+
+    /// The settings file. Without Application Support it runs on defaults rather than not at all
+    /// (nothing will persist).
+    static var configURL: URL {
+        (try? MacsPanePaths.configURL())
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("macspane-config.json")
+    }
+
     /// The last time MacsPane moved your windows, with its Undo, for the notch's Undo activity.
     struct LastAction {
         let title: String
@@ -30,11 +40,9 @@ final class MacsPaneModel: ObservableObject {
     private let smart: SmartWindowsViewModel
     private let shortcuts = GlobalShortcutCenter()
     private let mover = WindowControlService()
-    /// A preset was just applied: offer its Undo on screen.
-    var onUndoPrompt: ((LastAction) -> Void)?
-    /// Opens the box editor on a layout or preset to draw.
-    var onEdit: ((WindowBoxDraft) -> Void)?
-    /// Opens the first-time setup window again (the dropdown's Setup button).
+    private let editor = BoxEditorController()
+    private let undoPrompt = UndoPromptController()
+    private var isRunning = false
 
     init(store: MacsPaneConfigStore) {
         self.store = store
@@ -44,7 +52,7 @@ final class MacsPaneModel: ObservableObject {
         self.recents = recents
         self.notch = MacsPaneNotchController(config: store.config, recents: recents)
         self.smart = SmartWindowsViewModel(recents: recents, arranger: AXWindowArranger(),
-                                           screenProvider: { MacsPaneModel.pointerScreen })
+                                           screenProvider: { MacsPaneService.pointerScreen })
         smart.onArranged = { [weak self] undo, preset in
             guard let self else { return }
             // The notch has the preset's icons drawn already; resolving them again cost the Undo its start.
@@ -52,16 +60,17 @@ final class MacsPaneModel: ObservableObject {
                 ?? ResolvedPickerPreset(preset).boxes
             self.record(LastAction(title: "\(preset.name) applied", symbol: "square.grid.2x2",
                                    perform: undo, glyph: glyph))
-            if let applied = self.lastAction { self.onUndoPrompt?(applied) }
+            if let applied = self.lastAction { self.offerUndo(applied) }
         }
         notch.host.onPresetChosen = { [weak self] id, dragged in self?.applyPreset(id, dragged: dragged) }
         notch.host.onPairingTiled = { [weak self] undo in
             guard let self else { return }
             self.record(LastAction(title: "Windows tiled", symbol: "rectangle.split.2x1", perform: undo))
-            if let tiled = self.lastAction { self.onUndoPrompt?(tiled) }
+            if let tiled = self.lastAction { self.offerUndo(tiled) }
         }
         notch.host.onWindowSnapped = { [weak self] in self?.windowSnaps += 1 }
-        notch.onAuthorizationChange = { [weak self] in self?.objectWillChange.send() }
+        // A new window drag needs the notch: the Undo activity steps out of its way.
+        notch.host.onWindowDragStart = { [weak self] in self?.undoPrompt.close() }
         shortcuts.onPress = { [weak self] action in self?.run(action) }
         store.onChange = { [weak self] config in
             self?.config = config
@@ -71,7 +80,12 @@ final class MacsPaneModel: ObservableObject {
         }
     }
 
-    func start() {
+    /// Runs MacsPane: the notch, the shortcuts that are on and the watch on the settings file. Its main
+    /// switch, like every other setting, is followed by the parts themselves.
+    func syncWithPreferences() {
+        guard !isRunning else { return }
+        isRunning = true
+        undoPrompt.prepare()
         recents.start()
         notch.start()
         registerShortcuts()
@@ -83,7 +97,11 @@ final class MacsPaneModel: ObservableObject {
         shortcuts.register(config.snap.enabled ? config.activeShortcuts : [])
     }
 
-    func stop() {
+    /// Stops it, leaving its settings as they are: on the way out.
+    func suspend() {
+        guard isRunning else { return }
+        isRunning = false
+        undoPrompt.close()
         watcher?.cancel()
         watcher = nil
         shortcuts.register([])
@@ -128,7 +146,7 @@ final class MacsPaneModel: ObservableObject {
         if on, !isAuthorized { requestAccess() }
     }
 
-    func requestAccess() { notch.requestAuthorization() }
+    func requestAccess() { Permissions.shared.requestAccessibility() }
 
     /// Setup was finished or closed: it is not shown at launch again.
     func completeSetup() { store.update { $0.setupCompleted = true } }
@@ -192,9 +210,6 @@ final class MacsPaneModel: ObservableObject {
     }
 
     // MARK: - Shortcuts
-
-    /// Opens a page of the dropdown over MacsPane's (the "New shortcut" page); set by the feature.
-    var onOpenPage: ((String) -> Void)?
 
     /// A shortcut was pressed, in whatever app.
     func run(_ action: ShortcutAction) {
@@ -286,9 +301,11 @@ final class MacsPaneModel: ObservableObject {
 
     // MARK: - Drawing presets and layouts
 
-    func newPreset() { onEdit?(WindowBoxDraft(kind: .preset)) }
+    func newPreset() { edit(WindowBoxDraft(kind: .preset)) }
 
-    func newLayout() { onEdit?(WindowBoxDraft(kind: .layout)) }
+    func newLayout() { edit(WindowBoxDraft(kind: .layout)) }
+
+    private func edit(_ draft: WindowBoxDraft) { editor.show(draft, app: self) }
 
     /// The menu row being named in place ("preset-…" or "layout-…"): one just saved from the desktop.
     private(set) var renaming: String?
@@ -331,13 +348,13 @@ final class MacsPaneModel: ObservableObject {
 
     func editPreset(_ id: String) {
         guard let preset = config.presets.first(where: { $0.id == id }) else { return }
-        onEdit?(WindowBoxDraft(preset: preset, shortcut: config.shortcut(for: .preset(id: id))))
+        edit(WindowBoxDraft(preset: preset, shortcut: config.shortcut(for: .preset(id: id))))
     }
 
     /// Open a layout to change, yours or a built-in: a built-in saved from the editor stands in for it.
     func editLayout(_ id: String) {
         guard let layout = config.windows.layoutCatalog.first(where: { $0.id == id }) else { return }
-        onEdit?(WindowBoxDraft(layout: layout, boxShortcuts: config.boxShortcuts(ofLayout: id)))
+        edit(WindowBoxDraft(layout: layout, boxShortcuts: config.boxShortcuts(ofLayout: id)))
     }
 
     /// The windows on `screen` as an unsaved preset: each one's box, bound to its app.
@@ -415,6 +432,15 @@ final class MacsPaneModel: ObservableObject {
             return
         }
         perform(done)
+    }
+
+    /// Offer a move's Undo at the notch.
+    private func offerUndo(_ action: LastAction) {
+        undoPrompt.show(title: action.title, symbol: action.symbol, glyph: action.glyph,
+                        on: Self.pointerScreen) { [weak self] done in
+            guard let self else { return done() }
+            self.perform(action, done: done)
+        }
     }
 
     /// Undo runs once: it clears the last move, so a second click can't replay an old arrangement.

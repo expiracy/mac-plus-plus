@@ -13,7 +13,7 @@ import AppKit
 /// the other notch view models, which is why it isn't marked `@MainActor` (its owner
 /// constructs it synchronously).
 final class SmartWindowsViewModel {
-    /// The layout's windows are moving: present its Undo live activity alongside, wired by `MacsPaneModel`,
+    /// The layout's windows are moving: present its Undo live activity alongside, wired by `MacsPaneService`,
     /// with the undo action (which replays the captured pre-apply frames) and the layout.
     var onArranged: ((_ undo: @escaping WindowsUndo, _ layout: SnapLayout) -> Void)?
 
@@ -55,7 +55,7 @@ final class SmartWindowsViewModel {
     /// its Undo sends it home.
     func applyLayout(_ layout: SnapLayout, dragged: WindowUndoCapture.DraggedHome? = nil) {
         guard !isArranging else { return }
-        guard mover.isAuthorized else { PermissionGrantPresenter.shared.requestAccessibility(); return }
+        guard mover.isAuthorized else { Permissions.shared.requestAccessibility(); return }
         guard let screen = targetScreen else { return }
         let ranked = recents.orderedRecentWindows(excludingPid: ProcessInfo.processInfo.processIdentifier)
         visuals.cache(for: ranked)   // ensures the bundle ids are populated for resolution
@@ -69,7 +69,7 @@ final class SmartWindowsViewModel {
                                                       roster: recents.currentWindows(),
                                                       dragged: dragged,
                                                       primaryHeight: WindowControlService.primaryHeight)
-        let front = NSWorkspace.shared.frontmostApplication
+        let front = NSWorkspace.workingApp
         let undo: WindowsUndo = { [arranger] done in arranger.restore(prior, frontmost: front, done: done) }
         if !plan.placements.isEmpty {
             isArranging = true

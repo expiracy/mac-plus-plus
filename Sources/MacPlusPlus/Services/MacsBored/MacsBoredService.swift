@@ -1,13 +1,25 @@
 import AppKit
 import Combine
 
-/// The app's state and everything that changes it. Several times a second it reads what is in front
+/// MacsBored, mac++'s Actions: when something happens (keys pressed, a mouse button, an app opening, a
+/// few letters typed, a time of day), it does a few things in order; and it hands macOS's own shortcuts
+/// to the apps that should have them. Its state and everything that changes it; `FeatureRuntime`
+/// starts it, and the app suspends it on the way out. Several times a second it reads what is in front
 /// (`ContextReader`), works out the passthrough plan, switches macOS's system shortcuts to match and
 /// hands the keyboard tap its new setup. The settings live in `config.json`: every change is saved
 /// straight away, and an edit made to the file by hand, a script or an agent is picked up as soon as
 /// it's saved. A file with a mistake leaves the last good settings running until it's fixed.
 @MainActor
-final class MacsBoredModel: ObservableObject {
+final class MacsBoredService: ObservableObject {
+    static let shared = MacsBoredService(store: MacsBoredConfigStore(url: configURL,
+                                                                     legacyURL: try? MacsBoredPaths.legacyConfigURL()))
+
+    /// The settings file; a temporary one when there is no Application Support.
+    nonisolated static var configURL: URL {
+        (try? MacsBoredPaths.configURL())
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("macsbored-config.json")
+    }
+
     @Published private(set) var config: MacsBoredConfig
     /// What's wrong with `config.json` as it is on disk (errors and warnings).
     @Published private(set) var fileIssues: [ConfigFile.Issue]
@@ -15,14 +27,10 @@ final class MacsBoredModel: ObservableObject {
     @Published private(set) var plan = PassthroughPlan.inactive
     /// Paused for this app: passthrough resumes once another app comes to the front.
     @Published private(set) var pausedFor: String?
-    @Published private(set) var isAuthorized = Accessibility.isTrusted
     @Published private(set) var tapRunning = false
     @Published private(set) var hyperBlocked = false
     /// While keys are being recorded, the tap lets every key through to the recorder.
     var isRecording = false { didSet { pushSetup() } }
-
-    var onEdit: (EntryDraft) -> Void = { _ in }
-    var onPlanChange: (PassthroughPlan, Bool) -> Void = { _, _ in }
 
     private let store: MacsBoredConfigStore
     private let reader = ContextReader()
@@ -31,6 +39,9 @@ final class MacsBoredModel: ObservableObject {
     private var timer: Timer?
     private var watcher: DispatchSourceFileSystemObject?
     private var observers: [NSObjectProtocol] = []
+    private var isRunning = false
+    /// What Caps Lock was last set to: Hyper or itself; nil before the first look.
+    private var hyperApplied: Bool?
     /// The minute the clock was on at the last look, for actions set for a time.
     private var lastMinute: Int?
 
@@ -40,57 +51,81 @@ final class MacsBoredModel: ObservableObject {
         self.fileIssues = store.issues
     }
 
-    var configURL: URL { store.url }
     var fileErrors: [ConfigFile.Issue] { fileIssues.filter { !$0.isWarning } }
     var hotKeySwitchAvailable: Bool { SymbolicHotKeys.isAvailable }
     /// How many system shortcuts are switched off right now (ones already off in System Settings aren't counted).
     var systemShortcutsOff: Int { hotKeys.disabledCount }
     var isPaused: Bool { pausedFor != nil }
-    var openAtLogin: Bool { LoginItem.isEnabled }
+    /// Whether macOS's shortcuts are being handed to an app right now; the menu-bar icon shows it.
+    var isPassingThrough: Bool { config.isEnabled && plan.isActive }
 
     // MARK: - Running
 
-    func start() {
-        hotKeys.restoreLeftovers()
-        tap.onDecision = { [weak self] decision in self?.handle(decision) }
-        applyHyper()
-        applyLogin()
-        startTapIfAllowed()
-        watchFile()
-        let center = NSWorkspace.shared.notificationCenter
-        observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil,
-                                            queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        })
-        observers.append(center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil,
-                                            queue: .main) { [weak self] note in
-            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            let bundleID = app?.bundleIdentifier
-            MainActor.assumeIsolated { bundleID.map { self?.appOpened($0) } }
-        })
-        timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+    /// Brings MacsBored in line with its settings, Accessibility and this login session. The first time,
+    /// it also starts watching: what is in front, apps opening, the clock and the settings file.
+    func syncWithPreferences() {
+        if !isRunning {
+            isRunning = true
+            hotKeys.restoreLeftovers()
+            tap.onDecision = { [weak self] decision in self?.handle(decision) }
+            tap.onLost = { [weak self] in self?.syncTap() }
+            applyLogin()
+            watchFile()
+            let center = NSWorkspace.shared.notificationCenter
+            observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil,
+                                                queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            })
+            observers.append(center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil,
+                                                queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                let bundleID = app?.bundleIdentifier
+                MainActor.assumeIsolated { bundleID.map { self?.appOpened($0) } }
+            })
+            timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
         }
         tick()
     }
 
-    /// Everything back as macOS had it: system shortcuts and Caps Lock.
-    func stop() {
+    /// Stops it and puts everything back as macOS had it: system shortcuts and Caps Lock.
+    func suspend() {
+        guard isRunning else { return }
+        isRunning = false
         timer?.invalidate()
+        timer = nil
         watcher?.cancel()
+        watcher = nil
+        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        observers = []
+        syncTap()
         hotKeys.restoreAll()
-        HyperKeyMapping.set(false)
     }
 
-    private func startTapIfAllowed() {
-        isAuthorized = Accessibility.isTrusted
-        if isAuthorized, !tap.isRunning { tapRunning = tap.start() }
+    /// The tap runs while MacsBored is on, has Accessibility and this login session is the one on
+    /// screen; at any other time it is out of the event chain.
+    private func syncTap() {
+        let trusted = AXIsProcessTrusted()
+        if trusted != Permissions.shared.accessibility { Permissions.shared.refresh() }
+        if SessionActivitySupport.tapShouldRun(featureWanted: isRunning && config.isEnabled,
+                                               accessibilityGranted: trusted,
+                                               sessionIsActive: SessionActivity.shared.isActive) {
+            tap.start()
+        } else {
+            tap.stop()
+        }
+        if tapRunning != tap.isRunning { tapRunning = tap.isRunning }
+        applyHyper()
     }
 
     private func tick() {
-        if !tap.isRunning { startTapIfAllowed() }
+        syncTap()
         let now = reader.read()
-        if let paused = pausedFor, now.bundleID != paused { pausedFor = nil }
+        // mac++'s own windows are not another app you switched to.
+        if let paused = pausedFor, now.bundleID != paused, now.processID != ProcessInfo.processInfo.processIdentifier {
+            pausedFor = nil
+        }
         if now != context { context = now }
         recompute()
         reachTime(now.minuteOfDay)
@@ -117,10 +152,7 @@ final class MacsBoredModel: ObservableObject {
         let profiles = config.isEnabled ? config.runningProfiles : []
         let next = PassthroughPlanner.plan(profiles: profiles, context: context, paused: isPaused || isRecording)
         hotKeys.move(to: next.disabledHotKeys)
-        if next != plan {
-            plan = next
-            onPlanChange(next, config.isEnabled)
-        }
+        if next != plan { plan = next }
         pushSetup()
     }
 
@@ -167,10 +199,9 @@ final class MacsBoredModel: ObservableObject {
         fileIssues = store.issues
         guard store.config != config else { return }
         config = store.config
-        applyHyper()
+        syncTap()
         applyLogin()
         recompute()
-        onPlanChange(plan, config.isEnabled)
     }
 
     func revealConfigFile() {
@@ -190,40 +221,40 @@ final class MacsBoredModel: ObservableObject {
             pausedFor = context.bundleID
         }
         recompute()
-        onPlanChange(plan, config.isEnabled)
     }
 
     /// MacsBored's main switch: off, it lets every key through and macOS keeps all its shortcuts.
     func setEnabled(_ on: Bool) {
         update { $0.isEnabled = on }
-        applyHyper()
-        pushSetup()
     }
 
-    func setOpenAtLogin(_ on: Bool) {
+    /// Open at login, kept in the settings file too (`openAtLogin`), so the file and the app agree.
+    /// `completion` hears what macOS made of it.
+    func setOpenAtLogin(_ on: Bool, completion: @escaping (LaunchAtLoginSupport.Registration, Error?) -> Void) {
         update { $0.openAtLogin = on }
-        applyLogin()
+        LaunchAtLogin.setEnabled(on, completion: completion)
     }
 
+    /// The file's word on opening at login, when it has one.
     private func applyLogin() {
-        if let wanted = config.openAtLogin, wanted != LoginItem.isEnabled { LoginItem.setEnabled(wanted) }
+        guard let wanted = config.openAtLogin else { return }
+        LaunchAtLogin.refresh { registration in
+            if wanted != (registration != .off) { LaunchAtLogin.setEnabled(wanted) { _, _ in } }
+        }
     }
 
     /// Caps Lock as Hyper (`capsLockAsHyper`), applied at once.
     func setHyperKey(_ on: Bool) {
         update { $0.hyperKeyEnabled = on }
-        applyHyper()
     }
 
+    /// Caps Lock is Hyper only while the tap is there to make it one.
     private func applyHyper() {
-        let outcome = HyperKeyMapping.set(config.isEnabled && config.hyperKeyEnabled)
-        hyperBlocked = outcome == .blockedByOtherMapping
-    }
-
-    func requestAccess() {
-        Accessibility.request { [weak self] in
-            MainActor.assumeIsolated { self?.startTapIfAllowed() }
-        }
+        let wanted = tap.isRunning && config.hyperKeyEnabled
+        guard wanted != hyperApplied else { return }
+        hyperApplied = wanted
+        let blocked = HyperKeyMapping.set(wanted) == .blockedByOtherMapping
+        if blocked != hyperBlocked { hyperBlocked = blocked }
     }
 
     func completeSetup() {
@@ -233,8 +264,10 @@ final class MacsBoredModel: ObservableObject {
     // MARK: - Entries
 
     /// The editor on a new action, blank unless a trigger is chosen already.
-    func newEntry(_ draft: EntryDraft = EntryDraft()) {
-        onEdit(draft)
+    func newEntry(_ draft: EntryDraft = EntryDraft()) { edit(draft) }
+
+    private func edit(_ draft: EntryDraft) {
+        MenuPanelFocus.shared.open(MacsBoredMenu.editorPage, MacsBoredMenu.editor(draft, self))
     }
 
     /// Runs an action's steps, and shows its notification if it asks for one.
@@ -259,12 +292,12 @@ final class MacsBoredModel: ObservableObject {
 
     func editProfile(_ id: UUID) {
         guard let profile = config.profiles.first(where: { $0.id == id }) else { return }
-        onEdit(EntryDraft(profile: profile))
+        edit(EntryDraft(profile: profile))
     }
 
     func editTrigger(_ id: UUID) {
         guard let trigger = config.triggers.first(where: { $0.id == id }) else { return }
-        onEdit(Self.draft(for: trigger))
+        edit(Self.draft(for: trigger))
     }
 
     /// The editor's draft of a trigger, its apps named as Finder names them (the settings file
@@ -445,9 +478,9 @@ final class MacsBoredModel: ObservableObject {
     }
 
     /// Opens a pack's page: its name, switch and apps.
-    var onEditPack: (String) -> Void = { _ in }
-
-    func editPack(_ name: String) { onEditPack(name) }
+    func editPack(_ name: String) {
+        MenuPanelFocus.shared.open(MacsBoredMenu.packPage, MacsBoredMenu.pack(name, self))
+    }
 
     // MARK: -
 
@@ -467,7 +500,7 @@ final class MacsBoredModel: ObservableObject {
         }
         config = store.config
         fileIssues = store.issues
+        syncTap()
         recompute()
-        onPlanChange(plan, config.isEnabled)
     }
 }

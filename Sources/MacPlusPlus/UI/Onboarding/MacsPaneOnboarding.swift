@@ -10,10 +10,10 @@ final class MacsPaneOnboarding: ObservableObject, OnboardingPart {
     @Published var step: Step = .welcome
     /// Offscreen-render seed only: the practice notch open with a preset aimed at.
     var previewPicker = false
-    let app: MacsPaneModel
+    let app: MacsPaneService
     let shortcuts: SetupShortcutsModel
 
-    init(app: MacsPaneModel) {
+    init(app: MacsPaneService) {
         self.app = app
         shortcuts = SetupShortcutsModel(app: app)
     }
@@ -42,7 +42,7 @@ final class MacsPaneOnboarding: ObservableObject, OnboardingPart {
 /// One of MacsPane's onboarding steps.
 struct MacsPaneSetupView: View {
     @ObservedObject var model: MacsPaneOnboarding
-    @ObservedObject var app: MacsPaneModel
+    @ObservedObject var app: MacsPaneService
     let step: MacsPaneOnboarding.Step
 
     init(model: MacsPaneOnboarding, step: MacsPaneOnboarding.Step) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 // Modified for mac++ by James Gray, 2026-12-30: the brand badge, metric colours and the notch and
-// Liquid Glass surfaces removed; the panel's surface drawn behind mac++'s bubble.
+// Liquid Glass surfaces removed; the panel's surface can stand on the window's colour, for a picture.
 
 import AppKit
 import SwiftUI
@@ -19,6 +19,17 @@ enum Theme {
 
 /// The panel's surfaces and card styling.
 enum PanelSurface {
+    /// Whether the menu popover hosts the panel across its whole balloon, so the
+    /// panel's own surface can reach the arrow. Only macOS 26 lays the content
+    /// out that way. On macOS 15, `hasFullSizeContent` publishes the full-size
+    /// safe area but leaves the view at its content size in the frame's
+    /// lower-left corner: the popover grows by that safe area, the panel sits off
+    /// center, and a band of system material shows along the top and right edges.
+    static var popoverHostsFullSizeContent: Bool {
+        if #available(macOS 26.0, *) { return true }
+        return false
+    }
+
     static func baseFill(for scheme: ColorScheme) -> Color {
         scheme == .light ? Color.white.opacity(0.68) : Color.black.opacity(0.42)
     }
@@ -84,64 +95,46 @@ private struct PanelCardModifier: ViewModifier {
     }
 }
 
-/// The panel's tint over its material, in the bubble's shape. The material is `PanelMaterial`,
-/// behind it; a picture of the panel, which has no desktop behind it, stands on the window's colour.
-struct PanelGlassSurface: View {
-    var nubX: CGFloat?
-    var picture: Bool
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let shape = SpeechBubbleShape(nubX: nubX)
-        shape
-            .fill(PanelSurface.baseFill(for: colorScheme))
-            .background(shape.fill(picture ? Color(nsColor: .windowBackgroundColor) : .clear))
-            .overlay(shape.stroke(PanelSurface.border(for: colorScheme), lineWidth: 1))
+extension View {
+    /// The panel's own surface. `picture` stands it on the window's colour: a picture has no popover
+    /// around it, and no desktop behind.
+    func panelGlassSurface(picture: Bool = false) -> some View {
+        modifier(PanelGlassSurface(picture: picture))
     }
 }
 
-/// The desktop behind the panel, blurred, cut to the bubble. SwiftUI's materials blur only what is in
-/// the window, and the panel's window is clear, so this is AppKit's, with the bubble as its mask.
-struct PanelMaterial: NSViewRepresentable {
-    var nubX: CGFloat?
-    /// The size the bubble is drawn at (`MenuSize`): this view is not scaled with the panel's content.
-    var scale: CGFloat
+private struct PanelGlassSurface: ViewModifier {
+    let picture: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
-    func makeNSView(context: Context) -> BubbleEffectView {
-        let view = BubbleEffectView()
-        view.material = .popover
-        view.blendingMode = .behindWindow
-        view.state = .active
-        return view
-    }
+    func body(content: Content) -> some View { content.background(background) }
 
-    func updateNSView(_ view: BubbleEffectView, context: Context) {
-        view.nubX = nubX
-        view.scale = scale
-        view.cut()
-    }
-
-    final class BubbleEffectView: NSVisualEffectView {
-        var nubX: CGFloat?
-        var scale: CGFloat = 1
-
-        override func setFrameSize(_ newSize: NSSize) {
-            super.setFrameSize(newSize)
-            cut()
-        }
-
-        func cut() {
-            guard bounds.width > 0, bounds.height > 0 else { return }
-            let (nubX, scale) = (nubX, scale)
-            maskImage = NSImage(size: bounds.size, flipped: true) { rect in
-                guard let context = NSGraphicsContext.current?.cgContext else { return false }
-                context.scaleBy(x: scale, y: scale)
-                let unscaled = CGRect(x: 0, y: 0, width: rect.width / scale, height: rect.height / scale)
-                context.addPath(SpeechBubbleShape(nubX: nubX).path(in: unscaled).cgPath)
-                context.setFillColor(.black)
-                context.fillPath()
-                return true
-            }
+    @ViewBuilder
+    private var background: some View {
+        // Content stays in the safe area, so nothing interactive can end up
+        // under the arrow; only this background bleeds into it. The popover clips
+        // it to its own balloon, so the surface is a plain rectangle: rounding would
+        // expose the system material at the corners, while stroking would duplicate
+        // the outline AppKit already draws. Before macOS 26, inset content uses
+        // the native popover material alone: a separate rounded card cannot
+        // follow the balloon's corners and leaves a second outline.
+        if picture {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(PanelSurface.baseFill(for: colorScheme))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color(nsColor: .windowBackgroundColor)))
+        } else if PanelSurface.popoverHostsFullSizeContent {
+            Rectangle()
+                .fill(.regularMaterial)
+                .overlay(Rectangle().fill(PanelSurface.baseFill(for: colorScheme)))
+                .ignoresSafeArea()
+        } else {
+            Color.clear
         }
     }
+}
+
+@MainActor
+func appDelegate() -> AppDelegate? {
+    NSApp.delegate as? AppDelegate
 }

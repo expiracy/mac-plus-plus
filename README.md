@@ -144,18 +144,20 @@ identifier would get it too, so use a Developer ID before a wide release.
 
 ## How it's put together
 
-| Target | What it holds |
-|---|---|
-| `MacsShared` | What both tools are built from, so they look and behave alike: the tabbed dropdown under the menu-bar icon (`TabbedMenuController`) with its app-wide footer under each tool's page; the page every tool's menu is drawn by (`MenuPageView`, fed a `MenuPageContent`); the cards, rows and lesson steps every window uses; the Settings window (`SettingsWindowController`, given its pages) and the cards and rows its pages are made of (`SettingsCard`, `SettingsRow`…); the onboarding window (`OnboardingView`, made of each tool's `OnboardingPart`); the window controller; Open at login; and mac++'s logo. `UI/` is what comes from Vorssaint. |
-| `MacsSettings` | What both settings files share: keys as text (`ctrl+opt+left`) and a JSON reader that knows each value's line, for `check`. No AppKit. |
-| `MacsPaneCore`, `MacsPaneKit` | MacsPane: pure logic with its tests, then the app (`MacsPaneFeature`). |
-| `MacsBoredCore`, `MacsBoredKit` | MacsBored: pure logic with its tests, then the app (`MacsBoredFeature`). |
-| `MacPlusPlusKit` | The app itself: the menu-bar icon, both tools started and stopped together, mac++'s own onboarding steps (welcome, Accessibility, the menu bar) and its Settings. |
-| `mac-plus-plus` | The executable that boots `MacPlusPlusKit`. |
+mac++ is laid out as Vorssaint is, one module in the same folders, and runs on the same base: its app
+delegate and menu-bar item, its popover panel, its permission watch, its Settings window and its login item,
+with Vorssaint's own features taken out and MacsPane and MacsBored plugged in as the app's two features.
 
-Each tool's Core has no AppKit and is unit-tested. A new tool joins by adding its own Core and Kit, a
-`MenuPageTab` for its page (its `MenuPageContent` and `HelpContent`), an `OnboardingPart` for its lessons,
-and a line for each in `MacPlusPlusAppDelegate`.
+| `Sources/MacPlusPlus/` | What it holds |
+|---|---|
+| `App/` | `AppDelegate`: the menu-bar icon (`StatusItemController`), the panel's popover, the Settings and onboarding windows, the menus, reopening and quitting. `FeatureRuntime` starts each tool's service and keeps it in line with its settings and permission. `LaunchCommands` answers the flags above. |
+| `Core/` | What everything stands on, with no windows of its own: the catalogue of features (`AppFeature`), `Permissions`, the keys of saved settings (`DefaultsKey`), and the reader both settings files share (`JSONDocument`, `KeyText`). |
+| `Services/` | What the tools do: `MacsPaneService` and `MacsBoredService` with their settings files, geometry, event tap and window moves, each in a folder of its own; and the app's shared ones, such as `LaunchAtLogin` and `SessionActivity`. |
+| `UI/` | What shows: the panel (`MenuPanelView`, over what `MenuPanelFocus` says it is on) and each tool's tab (`MacsPaneSection`, `MacsBoredSection`), Settings, onboarding, Help, the editors, the notch and the permission guide. |
+| `Support/` | Pictures for development and the icon export. |
+
+A new tool joins as a case of `AppFeature`, with a service bound in `FeatureRuntime`, a `MenuPageTab` for
+its tab, a page in `SettingsDirectory` and an `OnboardingPart` for its lessons.
 
 Both tools' full histories are in this repository's history: MacsPane from `expiracy/macs-pane` and
 MacsBored from `expiracy/macs-key-board`. So is Vorssaint's, up to the commit mac++ forked from.
@@ -163,13 +165,14 @@ MacsBored from `expiracy/macs-key-board`. So is Vorssaint's, up to the commit ma
 ### Taking changes from Vorssaint
 
 The merge commit "Fork Vorssaint" added the files mac++ uses exactly as they were, and the commit after
-it cut them down, so what mac++ changed is the difference between the two. To see what has changed in
+it cut them down, so what mac++ changed is the difference between the two. Files it took later are from the
+same Vorssaint commit; [NOTICE.md](NOTICE.md) pairs every file with the one it came from. To see what has changed in
 them upstream since:
 
 ```sh
 git remote add vorssaint https://github.com/vorssaint/vorssaint-utils.git   # once
 git fetch --no-tags vorssaint main
-git diff 21781eed vorssaint/main -- Sources/Vorssaint/UI/Theme.swift Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift Sources/Vorssaint/UI/PermissionGuideOverlay.swift Sources/Vorssaint/UI/Onboarding Sources/Vorssaint/UI/Settings
+git diff 21781eed vorssaint/main -- $(grep -oE 'Sources/Vorssaint/[A-Za-z/]+\.swift' NOTICE.md | sort -u)
 ```
 
 ## License
@@ -182,8 +185,8 @@ General Public License as published by the Free Software Foundation, either vers
 modified version you only offer to others over a network, must be released under the same license with
 its source. See [LICENSE](LICENSE) for the full text.
 
-The files in `Sources/MacsShared/UI` are modified from Vorssaint, copyright (C) 2026 Vorssaint, and stay
+The files whose first lines say so are modified from Vorssaint, copyright (C) 2026 Vorssaint, and stay
 under its license, the GNU General Public License, version 3 or later
 ([LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt)). Section 13 of both licenses allows the
-two to be combined in one app. [NOTICE.md](NOTICE.md) lists the files. Vorssaint's license doesn't cover
+two to be combined in one app. [NOTICE.md](NOTICE.md) lists them. Vorssaint's license doesn't cover
 its name, logo or icon, and mac++ uses none of them as its own.

@@ -5,12 +5,10 @@ import AppKit
 /// is the keyboard tap's job, so it never reaches here.
 @MainActor
 enum ActionRunner {
-    /// What the Windows tool does for window steps, set by the app that holds both tools: move the
-    /// window you're in, and arrange a preset by its ID. Unset, those steps beep.
-    static var moveWindow: ((WindowPlace) -> Void)?
-    static var applyPreset: ((String) -> Void)?
-    /// The Windows tool's presets, for the editor to offer.
-    static var presets: () -> [PresetRef] = { [] }
+    /// MacsPane's presets, for the editor to offer.
+    static func presets() -> [PresetRef] {
+        MacsPaneService.shared.config.presets.map { PresetRef(id: $0.id, name: $0.name) }
+    }
 
     /// The steps in order, with a moment between each so an app just opened is ready for the next.
     /// A script is waited for, so what it does is done before the next step.
@@ -54,12 +52,13 @@ enum ActionRunner {
         case let .runScript(script):
             Task { await run(script) }
         case let .moveWindow(place):
-            if let moveWindow { moveWindow(place) } else { NSSound.beep() }
+            guard let zone = WindowSnapZone(rawValue: place.rawValue) else { NSSound.beep(); return }
+            MacsPaneService.shared.moveFocusedWindow(to: zone)
         case let .applyPreset(preset):
-            if let applyPreset { applyPreset(preset.id) } else { NSSound.beep() }
+            MacsPaneService.shared.applyPreset(preset.id)
         case let .chooseMenuItem(path):
             // The app in front: the one the keys were pressed in.
-            guard let app = NSWorkspace.shared.frontmostApplication,
+            guard let app = NSWorkspace.workingApp,
                   AppMenus.choose(path, pid: app.processIdentifier) else { NSSound.beep(); return }
         case .passThrough, .wait:
             break

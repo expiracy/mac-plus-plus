@@ -9,7 +9,7 @@ import SwiftUI
 /// in place of steps.
 struct EntryEditor: View {
     @ObservedObject var state: EntryEditorState
-    @ObservedObject var model: MacsBoredModel
+    @ObservedObject var model: MacsBoredService
 
     private var draft: EntryDraft {
         get { state.draft }
@@ -831,7 +831,7 @@ struct EntryEditor: View {
         if draft.onlyInApps, !draft.apps.isEmpty {
             return draft.apps.lazy.compactMap { ref in running.first { $0.bundleIdentifier == ref.bundleID } }.first
         }
-        guard let front = NSWorkspace.shared.frontmostApplication,
+        guard let front = NSWorkspace.workingApp,
               front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         return front
     }

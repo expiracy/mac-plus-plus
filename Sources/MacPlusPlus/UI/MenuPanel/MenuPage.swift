@@ -401,41 +401,34 @@ final class MenuPageModel: ObservableObject {
     }
 }
 
-/// A tool's page of mac++'s dropdown: its `MenuPageModel` drawn by `MenuPageView`, and its Help.
-final class MenuPageTab: MenuTab {
+/// A tool's tab of the panel: which tool it is, its page (`MenuPageModel`, drawn by `MenuPageView`),
+/// its Help and the pages of its own it opens by name.
+@MainActor
+final class MenuPageTab {
+    let feature: AppFeature
     let model: MenuPageModel
     let help: HelpContent
+    /// The tool's own pages, by name, for one opened from outside it (a launch flag, a picture).
+    private let pages: (String) -> MenuPanelSubpage?
 
-    /// The tool's own pages, by name (`MenuTab.subpage`).
-    var pages: (String) -> TabbedMenuSubpage? = { _ in nil }
-    var settings: ToolSettings?
-    var onOpenPage: (String) -> Void = { _ in }
-
-    init(model: MenuPageModel, help: HelpContent) {
+    init(feature: AppFeature, model: MenuPageModel, help: HelpContent, pages: @escaping (String) -> MenuPanelSubpage?) {
+        self.feature = feature
         self.model = model
         self.help = help
+        self.pages = pages
     }
 
-    func subpage(_ name: String) -> TabbedMenuSubpage? { pages(name) }
+    func subpage(_ name: String) -> MenuPanelSubpage? {
+        guard name == MenuPanelPage.help else { return pages(name) }
+        let pane = HelpPane(content: help, replayTitle: "Play the \(feature.title) lessons again") { [feature] in
+            MainActor.assumeIsolated { appDelegate()?.showOnboarding(at: feature) }
+        }
+        return MenuPanelSubpage(title: "Help", content: AnyView(pane.padding(12)))
+    }
 
-    var title: String { model.brand.name }
-    var shownTitle: String { model.brand.feature ?? model.brand.name }
-    var symbol: String { model.brand.symbol }
-    func page() -> AnyView { AnyView(MenuPageView(model: model)) }
     func refresh() { model.refresh() }
-    var changes: AnyPublisher<Void, Never> {
-        model.$content.dropFirst().map { _ in () }
-            .merge(with: model.$collapsed.dropFirst().map { _ in () })
-            .merge(with: model.$expanded.dropFirst().map { _ in () })
-            .eraseToAnyPublisher()
-    }
 
-    var onClose: () -> Void {
-        get { model.onClose }
-        set { model.onClose = newValue }
-    }
-
-    /// `esc`: cancels a name being typed, then closes an open small menu; otherwise the dropdown closes.
+    /// `esc`: cancels a name being typed, then closes an open small menu; otherwise it is the panel's.
     func escape() -> Bool {
         if model.content.renaming != nil {
             model.finishRename(cancel: true)
@@ -449,6 +442,7 @@ final class MenuPageTab: MenuTab {
         return true
     }
 
+    /// The page is leaving the screen.
     func willHide() {
         model.finishRename()   // a name being typed in place is kept
         model.openSubmenu = nil

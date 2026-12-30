@@ -9,9 +9,55 @@ import SwiftUI
 @MainActor
 enum MacsBoredMenu {
     static let brand = MenuPageBrand(name: "MacsBored", logo: { AnyView(MacsBoredLogo(size: $0)) },
-                                     symbol: "bolt", feature: "Actions")
+                                     symbol: AppFeature.actions.symbol,
+                                     feature: AppFeature.actions.title)
 
-    static func content(_ model: MacsBoredModel) -> MenuPageContent {
+    /// The names of the pages it opens over itself: an action's editor, and a pack's.
+    static let editorPage = "macsbored-entry"
+    static let packPage = "macsbored-pack"
+
+    static func makeTab() -> MenuPageTab {
+        let service = MacsBoredService.shared
+        let page = MenuPageModel(brand: brand) { [weak service] in
+            MainActor.assumeIsolated { service.map(content) ?? MenuPageContent() }
+        }
+        // Help shows the settings file in Finder, closing the panel first.
+        let help = MacsBoredHelp.content { [weak page, weak service] in
+            page?.onClose()
+            service?.revealConfigFile()
+        }
+        return MenuPageTab(feature: .actions, model: page, help: help) { [weak service] name in
+            MainActor.assumeIsolated {
+                guard let service, name == editorPage else { return nil }
+                return editor(EntryDraft(), service)
+            }
+        }
+    }
+
+    /// The editor on `draft`, as a page of the panel. While one of its fields records keys, every key
+    /// goes to it, esc included.
+    static func editor(_ draft: EntryDraft, _ model: MacsBoredService) -> MenuPanelSubpage {
+        let state = EntryEditorState(draft: draft)
+        return MenuPanelSubpage(
+            title: state.isNew ? "New Action" : draft.name,
+            content: AnyView(EntryEditor(state: state, model: model)),
+            ownsKeys: { [weak model] in MainActor.assumeIsolated { model?.isRecording ?? false } },
+            bar: AnyView(EntryEditorBar(state: state,
+                                        onSave: { model.save($0, replacing: draft.origin) },
+                                        onDelete: { model.delete(draft.origin) },
+                                        onCancel: {})))
+    }
+
+    /// A pack's page: its name, switch and apps, changed as they're set.
+    static func pack(_ name: String, _ model: MacsBoredService) -> MenuPanelSubpage {
+        let page = PackPageState(name: name)
+        return MenuPanelSubpage(
+            title: name,
+            content: AnyView(PackEditor(model: model, page: page)),
+            bar: AnyView(PackEditorBar(onDelete: { [weak model] in model?.deletePack(page.name) })))
+    }
+
+    static func content(_ model: MacsBoredService) -> MenuPageContent {
         var content = MenuPageContent()
         // The main switch, beside the name: all of it.
         content.primary = .toggle("Actions", symbol: "bolt", isOn: model.config.isEnabled, primary: true) {
@@ -27,7 +73,7 @@ enum MacsBoredMenu {
     }
 
     /// How many actions are on, after what passthrough is doing when it's doing something.
-    private static func statusLine(_ model: MacsBoredModel) -> String {
+    private static func statusLine(_ model: MacsBoredService) -> String {
         if !model.config.isEnabled { return "Off · macOS keeps all its keys" }
         // What can run: an action in a pack that's off isn't on.
         let on = model.config.runningTriggers.filter(\.isEnabled).count + model.config.runningProfiles.filter(\.isEnabled).count
@@ -40,7 +86,7 @@ enum MacsBoredMenu {
 
     // MARK: - Warnings
 
-    private static func warnings(_ model: MacsBoredModel) -> [MenuEntry] {
+    private static func warnings(_ model: MacsBoredService) -> [MenuEntry] {
         var warnings: [MenuEntry] = []
         if let issue = model.fileErrors.first {
             let line = issue.line.map { "config.json line \($0) isn't valid" } ?? "config.json isn't valid"
@@ -49,8 +95,10 @@ enum MacsBoredMenu {
             warnings.append(row)
         }
         // Accessibility itself is the dropdown's banner, for the whole app.
-        if model.isAuthorized && !model.tapRunning {
-            warnings.append(.warning("Keyboard tap isn't running", actionTitle: "Relaunch") { Relaunch.now() })
+        if model.config.isEnabled && Permissions.shared.accessibility && !model.tapRunning {
+            warnings.append(.warning("Keyboard tap isn't running", actionTitle: "Relaunch") {
+                MainActor.assumeIsolated { FeatureRuntime.shared.relaunchApp() }
+            })
         }
         if !model.hotKeySwitchAvailable {
             warnings.append(.warning("macOS's own shortcuts can't be switched here"))
@@ -66,7 +114,7 @@ enum MacsBoredMenu {
     /// The packs, each a card holding its actions, then every action in none, then every passthrough
     /// app in none, with + Add on the title: a new action (the editor, on a blank one) or a new pack,
     /// named in place.
-    private static func actions(_ model: MacsBoredModel) -> MenuGroup {
+    private static func actions(_ model: MacsBoredService) -> MenuGroup {
         let config = model.config
         let packs = config.packs.map { packRow($0, model) }
         let loose = config.triggers.filter(\.packs.isEmpty).map { triggerRow($0, model) }
@@ -88,7 +136,7 @@ enum MacsBoredMenu {
 
     /// A pack: its actions on a card under its name, the app it works in, its switch, its pencil (its
     /// page) and its bin (its actions stay, on their own).
-    private static func packRow(_ pack: ActionPack, _ model: MacsBoredModel) -> MenuEntry {
+    private static func packRow(_ pack: ActionPack, _ model: MacsBoredService) -> MenuEntry {
         let config = model.config
         var row = MenuEntry.toggle(pack.name, symbol: "shippingbox", isOn: pack.isEnabled, key: "pack-\(pack.name)",
                                    secondary: ("pencil", "Edit \(pack.name)", { [weak model] in model?.editPack(pack.name) }),
@@ -108,8 +156,8 @@ enum MacsBoredMenu {
 
     /// `pack`: the pack whose card it's on, nil for none. An action in several packs has a row on
     /// each card, each its own key, and dragged, it leaves the pack it was dragged from.
-    private static func profileRow(_ profile: PassthroughProfile, _ model: MacsBoredModel, in pack: String? = nil) -> MenuEntry {
-        let key = MacsBoredModel.dragID(.profile(profile.id), from: pack)
+    private static func profileRow(_ profile: PassthroughProfile, _ model: MacsBoredService, in pack: String? = nil) -> MenuEntry {
+        let key = MacsBoredService.dragID(.profile(profile.id), from: pack)
         var row = MenuEntry.toggle(profile.name, symbol: EntryDraft.When.appInFront.symbol, isOn: profile.isEnabled,
                                    key: key,
                                    secondary: ("pencil", "Edit", { [weak model] in model?.editProfile(profile.id) }),
@@ -126,12 +174,12 @@ enum MacsBoredMenu {
                     .init("Do", does.isEmpty ? ["Nothing yet"] : does)]
         row.keepsOpen = true   // the pencil opens the editor page
         row.dragID = key
-        row.countsAs = MacsBoredModel.dragID(.profile(profile.id), from: nil)
+        row.countsAs = MacsBoredService.dragID(.profile(profile.id), from: nil)
         return row
     }
 
-    private static func triggerRow(_ trigger: Trigger, _ model: MacsBoredModel, in pack: String? = nil) -> MenuEntry {
-        let key = MacsBoredModel.dragID(.trigger(trigger.id), from: pack)
+    private static func triggerRow(_ trigger: Trigger, _ model: MacsBoredService, in pack: String? = nil) -> MenuEntry {
+        let key = MacsBoredService.dragID(.trigger(trigger.id), from: pack)
         var row = MenuEntry.toggle(trigger.name, symbol: trigger.starts.first?.kind.symbol ?? TriggerStart.Kind.keys.symbol, isOn: trigger.isEnabled,
                                    key: key,
                                    secondary: ("pencil", "Edit", { [weak model] in model?.editTrigger(trigger.id) }),
@@ -146,7 +194,7 @@ enum MacsBoredMenu {
         row.peek = [.init("When", startLabels(trigger)), .init("Do", trigger.steps.map(stepLabel), numbered: trigger.steps.count > 1)]
         row.keepsOpen = true   // the pencil opens the editor page
         row.dragID = key
-        row.countsAs = MacsBoredModel.dragID(.trigger(trigger.id), from: nil)
+        row.countsAs = MacsBoredService.dragID(.trigger(trigger.id), from: nil)
         return row
     }
 
@@ -211,18 +259,6 @@ enum MacsBoredMenu {
     static func clock(_ minutes: Int) -> String {
         let date = Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()
         return date.formatted(date: .omitted, time: .shortened)
-    }
-}
-
-/// Starts a fresh copy of the app and quits this one, for when macOS won't start the keyboard tap.
-enum Relaunch {
-    static func now() {
-        let path = Bundle.main.bundlePath
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "sleep 1; open \"\(path)\""]
-        try? task.run()
-        NSApp.terminate(nil)
     }
 }
 

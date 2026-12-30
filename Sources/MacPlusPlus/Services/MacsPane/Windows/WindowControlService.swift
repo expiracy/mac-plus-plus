@@ -6,7 +6,6 @@ import ApplicationServices
 /// provide another. (Mirrors how `SymbolicHotKeyBackend` abstracts the private CGS API.)
 protocol AccessibilityAuthorizing: AnyObject {
     var isAuthorized: Bool { get }
-    @discardableResult func requestAuthorization(prompt: Bool) -> Bool
 }
 
 /// A window grabbed by its title bar, ready to be snapped.
@@ -16,7 +15,7 @@ struct GrabbedWindow {
 }
 
 /// Moves and resizes *other* apps' windows via the Accessibility API, the one part of MacsPane that
-/// needs the Accessibility (TCC) grant. Three jobs: (1) report/req​uest authorization; (2) classify
+/// needs the Accessibility (TCC) grant. Three jobs: (1) report authorization; (2) classify
 /// the window under the pointer at mouse-down (is it a real window's title bar?); (3) snap a window
 /// to a target frame. All coordinates cross the AppKit(bottom-left) ⇄ AX(top-left) boundary through
 /// `AXCoordinateConverter`, anchored on the primary screen's height.
@@ -25,23 +24,6 @@ final class WindowControlService: AccessibilityAuthorizing {
     // MARK: Authorization
 
     var isAuthorized: Bool { AXIsProcessTrusted() }
-
-    /// Read trust, optionally surfacing the system prompt (deep-links to Privacy & Security →
-    /// Accessibility). Only ever called from explicit user actions, never on the mouse-down hot path.
-    @discardableResult
-    func requestAuthorization(prompt: Bool) -> Bool {
-        // Literal key == `kAXTrustedCheckOptionPrompt`; used directly to avoid the Unmanaged<CFString>
-        // import differences across SDKs.
-        let options = ["AXTrustedCheckOptionPrompt": prompt] as CFDictionary
-        return AXIsProcessTrustedWithOptions(options)
-    }
-
-    /// Open System Settings at the Accessibility pane so the user can grant access.
-    func openAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
-    }
 
     // MARK: Classification (mouse-down)
 
@@ -99,7 +81,7 @@ final class WindowControlService: AccessibilityAuthorizing {
     /// The window you are typing in: the front app's focused window, if it is a standard or dialog
     /// window that isn't full-screen. Nil when MacsPane itself is in front, or nothing is focused.
     func focusedWindow() -> GrabbedWindow? {
-        guard isAuthorized, let front = NSWorkspace.shared.frontmostApplication,
+        guard isAuthorized, let front = NSWorkspace.workingApp,
               front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         let app = AXUIElementCreateApplication(front.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 0.25)   // a hung app can't stall the key press

@@ -48,7 +48,7 @@ final class BoxEditorModel: ObservableObject {
     @Published private(set) var recordingShortcut: ShortcutTarget?
     @Published private(set) var shortcutHint: String?
 
-    let app: MacsPaneModel
+    let app: MacsPaneService
     let screen: NSScreen?
     var onClose: () -> Void = {}
     private let installedAppsProvider: InstalledAppsProviding
@@ -57,7 +57,7 @@ final class BoxEditorModel: ObservableObject {
     /// Takes every key while a shortcut is recording.
     private var keyMonitor: Any?
 
-    init(draft: WindowBoxDraft, app: MacsPaneModel, screen: NSScreen?,
+    init(draft: WindowBoxDraft, app: MacsPaneService, screen: NSScreen?,
          installedAppsProvider: InstalledAppsProviding = LiveInstalledApps()) {
         self.draft = draft
         self.app = app
@@ -321,16 +321,16 @@ final class BoxEditorController {
     private var panel: BoxEditorPanel?
     private var previousApp: NSRunningApplication?
 
-    func show(_ draft: WindowBoxDraft, app: MacsPaneModel) {
+    func show(_ draft: WindowBoxDraft, app: MacsPaneService) {
         close(restoringFocus: false)
-        guard let screen = MacsPaneModel.pointerScreen ?? NSScreen.main else { return }
+        guard let screen = MacsPaneService.pointerScreen ?? NSScreen.main else { return }
         let model = BoxEditorModel(draft: draft, app: app, screen: screen)
         model.onClose = { [weak self] in self?.close(restoringFocus: true) }
         let panel = BoxEditorPanel(screen: screen, model: model)
         let view = BoxEditorView(model: model, screenFrame: screen.frame, visibleFrame: screen.visibleFrame)
         panel.contentView = NSHostingView(rootView: view)
         self.panel = panel
-        let front = NSWorkspace.shared.frontmostApplication
+        let front = NSWorkspace.workingApp
         if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)

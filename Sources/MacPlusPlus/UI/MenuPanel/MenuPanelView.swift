@@ -1,11 +1,127 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
-// Modified for mac++ by James Gray, 2026-12-30: only the panel's chrome and its rows' look are kept
+// Modified for mac++ by James Gray, 2026-12-30: the panel, its chrome and its rows' look are kept
 // (header, section tabs, back header, footer, row metrics, separator, highlight, shortcut hint, button
-// face and the row that needs attention); the tabs are mac++'s tools, and every section and feature is
-// removed.
+// face and the row that needs attention); the tabs are mac++'s tools, with their pages opening over
+// them; wider, and drawn at the size chosen in Settings. Every section and feature is removed.
 
 import SwiftUI
+
+/// The panel under the menu-bar icon: mac++'s mark, the tools' tabs, any app-wide warning, the chosen
+/// tool's page, then the footer that belongs to the whole app: Settings and Quit. Help and a tool's own
+/// pages open in the same space, a back header in the tabs' place and no footer. Laid out at its own
+/// size, then drawn (and clicked) at the size chosen.
+struct MenuPanelView: View {
+    @ObservedObject var focus: MenuPanelFocus
+
+    var body: some View {
+        ScaledLayout(scale: focus.size.scale) {
+            MenuPanelContent(focus: focus).scaleEffect(focus.size.scale, anchor: .topLeading)
+        }
+        .panelGlassSurface(picture: focus.picture)
+    }
+}
+
+/// Its one child at the child's own size, reporting that size times `scale`.
+private struct ScaledLayout: Layout {
+    var scale: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(.unspecified)
+        return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        child.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(child.sizeThatFits(.unspecified)))
+    }
+}
+
+private struct MenuPanelContent: View {
+    @ObservedObject var focus: MenuPanelFocus
+    @ObservedObject private var permissions = Permissions.shared
+
+    private enum Metric {
+        static let width: CGFloat = 440
+        static let edge: CGFloat = 12
+        /// The back header and the page's bar, with their padding.
+        static let header: CGFloat = 36
+        static let bar: CGFloat = 60
+    }
+
+    /// The tallest the panel draws: the visible height of the screen the menu bar icon is on, less a
+    /// margin, in the view's own points at the size chosen.
+    private var maxHeight: CGFloat {
+        let screen = PanelInteractionState.shared.anchorScreen ?? NSScreen.main
+        return max(360, ((screen?.visibleFrame.height ?? 800) - 28) / focus.size.scale)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let top = focus.stack.last {
+                PanelNavigationHeader(title: top.title, previous: previousTitle) { focus.back() }
+                    .padding([.horizontal, .top], Metric.edge)
+                // Drawn edge to edge, as a tool's page is: each page keeps its own margin. Its own
+                // height, until that would run the panel off the screen; then it scrolls.
+                ScrollView {
+                    top.subpage.content
+                        .environment(\.closePage) { focus.back() }
+                        .environment(\.stepAway) { work in
+                            if let delegate = appDelegate() { delegate.withPanelSteppedAside(work) } else { work() }
+                        }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: maxHeight - Metric.header - (top.subpage.bar == nil ? 0 : Metric.bar))
+                .fixedSize(horizontal: false, vertical: true)
+                .id(top.id)
+                if let bar = top.subpage.bar {
+                    Divider()
+                    bar
+                        .environment(\.closePage) { focus.back() }
+                        .padding(Metric.edge)
+                }
+            } else {
+                VStack(spacing: Metric.edge) {
+                    MenuPanelHeader()
+                    PanelSectionNavigation(tabs: focus.tabs, selected: focus.selected) { focus.select($0) }
+                    if !permissions.accessibility, !focus.picture {
+                        PanelAttentionRow(title: "mac++ needs Accessibility", caption: nil, buttonTitle: "Grant") {
+                            appDelegate()?.closePopover()
+                            permissions.requestAccessibility()
+                        }
+                    }
+                }
+                .padding([.horizontal, .top], Metric.edge)
+                MenuPageView(model: focus.current.model)
+                    .environment(\.openHelp) { focus.open(MenuPanelPage.help) }
+                    .id(focus.selected)
+                    // Over the footer, so a row's choices bubble that runs past the page isn't drawn under it.
+                    .zIndex(1)
+                footer
+            }
+        }
+        .frame(width: Metric.width)
+    }
+
+    /// The page back goes to.
+    private var previousTitle: String {
+        focus.stack.dropLast().last?.title ?? focus.current.feature.title
+    }
+
+    /// The whole app's buttons: Settings (its own window, which opens beside the panel) and Quit.
+    private var footer: some View {
+        HStack(spacing: 8) {
+            PanelFooterButton(title: "Settings", systemImage: "gearshape", help: "mac++ settings (⌘,)") {
+                if !focus.picture { appDelegate()?.openSettingsWindow() }
+            }
+            PanelFooterButton(title: "Quit", systemImage: "power", help: "Quit mac++ and both tools (⌘Q)") {
+                if !focus.picture { NSApp.terminate(nil) }
+            }
+        }
+        .padding([.horizontal, .bottom], Metric.edge)
+    }
+}
 
 /// The mark across the top of the panel.
 struct MenuPanelHeader: View {
@@ -22,7 +138,7 @@ struct MenuPanelHeader: View {
 
 /// The panel's tabs, one a tool, as symbols in one box.
 struct PanelSectionNavigation: View {
-    let tabs: [MenuTab]
+    let tabs: [MenuPageTab]
     let selected: Int
     let select: (Int) -> Void
     @Environment(\.colorScheme) private var colorScheme
@@ -34,7 +150,7 @@ struct PanelSectionNavigation: View {
                 Button {
                     select(index)
                 } label: {
-                    Image(systemName: tab.symbol)
+                    Image(systemName: tab.feature.symbol)
                         .font(.system(size: 13.5, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
@@ -46,10 +162,10 @@ struct PanelSectionNavigation: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(isActive ? navigationActiveFill : Color.clear)
                 )
-                .help("\(tab.shownTitle) (⌘\(index + 1))")
+                .help("\(tab.feature.title) (⌘\(index + 1))")
                 // Icon-only tabs: VoiceOver reads the tool's name, not the
                 // symbol's, and hears which one is showing.
-                .accessibilityLabel(tab.shownTitle)
+                .accessibilityLabel(tab.feature.title)
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }

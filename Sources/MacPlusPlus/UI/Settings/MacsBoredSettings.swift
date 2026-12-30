@@ -5,7 +5,7 @@ import SwiftUI
 /// passthrough, and the settings file. MacsBored's own switch stays on its page of the menu, beside
 /// its name.
 struct MacsBoredSettingsView: View {
-    @ObservedObject var model: MacsBoredModel
+    @ObservedObject var model: MacsBoredService
 
     var body: some View {
         SettingsPageLayout("Actions") {
@@ -34,13 +34,5 @@ struct MacsBoredSettingsView: View {
         model.config.hyperKeyEnabled && model.hyperBlocked
             ? "Another tool already remaps keys, so Caps Lock stays as it is."
             : "Caps Lock holds ⌃⌥⇧⌘, a combination no app uses, for triggers of your own."
-    }
-}
-
-extension MacsBoredModel {
-    /// MacsBored's page of the Settings window.
-    var settingsPage: ToolSettings {
-        ToolSettings(keywords: ["Caps Lock as Hyper", "Pause passthrough", "Settings file"],
-                     content: AnyView(MacsBoredSettingsView(model: self)))
     }
 }

@@ -13,11 +13,6 @@ final class MacsPaneNotchController {
     private var screenObserver: NSObjectProtocol?
 
     var isAuthorized: Bool { snap.isAuthorized }
-    /// Accessibility was just granted (the controller polls for it while snapping is on).
-    var onAuthorizationChange: (() -> Void)? {
-        get { snap.onAuthorizationChange }
-        set { snap.onAuthorizationChange = newValue }
-    }
 
     init(config: MacsPaneConfig, recents: RecentWindowsService) {
         host = MacsPaneSnapHost(config: config, recents: recents)
@@ -49,8 +44,6 @@ final class MacsPaneNotchController {
         host.apply(config)
         snap.updateConfig(config.snap)
     }
-
-    func requestAuthorization() { snap.requestAuthorization() }
 
     /// A drag emits no mouse-moved events, so the drag itself brings the resting notch to its screen.
     private func follow(_ point: CGPoint) {

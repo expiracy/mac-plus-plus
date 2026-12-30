@@ -12,7 +12,7 @@ final class PackPageState: ObservableObject {
 /// action's is) and switch, then its actions, then Add actions. Each change applies as it's made, as
 /// the list's switches do; the bar has the bin, which asks first, and Done.
 struct PackEditor: View {
-    @ObservedObject var model: MacsBoredModel
+    @ObservedObject var model: MacsBoredService
     @ObservedObject var page: PackPageState
     private var name: String { page.name }
     @State private var typed: String?
