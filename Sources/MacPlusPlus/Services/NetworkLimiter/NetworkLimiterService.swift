@@ -19,6 +19,10 @@ final class NetworkLimiterService: ObservableObject {
     @Published private(set) var config: NetworkLimiterConfig
     /// The networks the Mac is on, the one in use first.
     @Published private(set) var networks: [ActiveNetwork] = []
+    /// The Wi-Fi name of the network in use: nil on a cable, or without Location.
+    @Published private(set) var wifiName: String?
+    /// The network in use is Wi-Fi, and macOS hasn't been asked for its name yet.
+    @Published private(set) var canAskForWiFiName = false
     @Published private(set) var helper = HelperState.missing
     /// The helper is being installed or removed: the password is asked for.
     @Published private(set) var isChangingHelper = false
@@ -36,7 +40,16 @@ final class NetworkLimiterService: ObservableObject {
     /// Reads what can change without the app: the network and the helper.
     func refresh() {
         let networks = NetworkReader.current()
+        let interface = networks.first?.interface
+        let wifiName = interface.flatMap(WiFiNames.shared.name(on:))
+        // Only once both have been read twice alike: as the Mac changes network, one can change before the other.
+        if networks == self.networks, wifiName == self.wifiName, let wifiName, let router = currentRouter {
+            update { $0.rename(behind: router, to: wifiName) }
+        }
         if networks != self.networks { self.networks = networks }
+        if wifiName != self.wifiName { self.wifiName = wifiName }
+        let canAsk = WiFiNames.shared.access == .notAsked && interface.map(WiFiNames.shared.isWiFi) == true
+        if canAsk != canAskForWiFiName { canAskForWiFiName = canAsk }
         let helper = Self.readHelper()
         if helper != self.helper { self.helper = helper }
     }
@@ -61,37 +74,40 @@ final class NetworkLimiterService: ObservableObject {
         return status.applied.first { $0.interface == network.interface }?.limit
     }
 
-    // MARK: - Settings
-
-    /// The main switch. The first time it goes on, the helper is installed.
-    func setEnabled(_ on: Bool) {
-        update { $0.isEnabled = on }
-        if on, helper == .missing { installHelper() }
+    /// The rule in force now, on the network in use, once the helper holds its limit.
+    var activeRule: LimitRule? {
+        guard case .running = helper, !networks.isEmpty, let rule = config.rule(behind: currentRouter),
+              rule.limit.checked == appliedNow ?? RateLimit() else { return nil }
+        return rule
     }
 
-    func setScope(_ scope: NetworkLimiterConfig.Scope) { update { $0.scope = scope } }
+    // MARK: - Settings
 
-    func setAllNetworks(_ limit: RateLimit) { update { $0.allNetworks = limit } }
+    /// The main switch. Going on, it installs the helper if there is none that works with this mac++.
+    func setEnabled(_ on: Bool) {
+        update { $0.isEnabled = on }
+        if on, helper == .missing || helper == .outdated { installHelper() }
+    }
 
-    /// Adds the network, or replaces it if it is listed.
-    func save(_ network: LimitedNetwork) {
+    /// Adds the rule, or replaces it if it is listed.
+    func save(_ rule: LimitRule) {
         update { config in
-            if let index = config.networks.firstIndex(where: { $0.id == network.id }) {
-                config.networks[index] = network
+            if let index = config.rules.firstIndex(where: { $0.id == rule.id }) {
+                config.rules[index] = rule
             } else {
-                config.networks.append(network)
+                config.rules.append(rule)
             }
         }
     }
 
     func toggle(_ id: UUID) {
         update { config in
-            guard let index = config.networks.firstIndex(where: { $0.id == id }) else { return }
-            config.networks[index].isEnabled.toggle()
+            guard let index = config.rules.firstIndex(where: { $0.id == id }) else { return }
+            config.rules[index].isEnabled.toggle()
         }
     }
 
-    func delete(_ id: UUID) { update { $0.networks.removeAll { $0.id == id } } }
+    func delete(_ id: UUID) { update { $0.rules.removeAll { $0.id == id } } }
 
     /// Saves a change, which the helper picks up from the file.
     private func update(_ change: (inout NetworkLimiterConfig) -> Void) {

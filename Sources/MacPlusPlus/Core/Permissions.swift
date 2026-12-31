@@ -7,8 +7,9 @@ import AppKit
 import ApplicationServices
 import Combine
 
-/// Central place to check, request and watch Accessibility, the one permission the app uses: MacsPane
-/// moves other apps' windows through it and MacsBored's event tap needs it.
+/// Central place to check, request and watch Accessibility, the one permission the app needs: MacsPane
+/// moves other apps' windows through it and MacsBored's event tap needs it. (Network Limiter can also use
+/// Location, for Wi-Fi names: `WiFiNames`.)
 final class Permissions: ObservableObject {
     static let shared = Permissions()
 

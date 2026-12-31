@@ -33,7 +33,7 @@ enum MacsPaneMenu {
             guard let model else { return }
             model.setSnapping(!model.config.snap.enabled)
         }
-        content.liveFact = model.config.snap.enabled ? "Drag a window to the top of the screen to snap it"
+        content.liveFact = model.config.snap.enabled ? "Drag a window to the top to snap it"
             : "Windows stay where you drop them"
         if let issue = model.fileErrors.first {
             let line = issue.line.map { "config.json line \($0) has a mistake" } ?? "config.json has a mistake"

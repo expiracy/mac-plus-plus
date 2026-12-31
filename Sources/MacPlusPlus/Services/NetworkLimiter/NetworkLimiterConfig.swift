@@ -31,9 +31,9 @@ struct RateLimit: Codable, Equatable, Sendable {
     }
 }
 
-/// A network's router, which is how one is told from another: macOS keeps a Wi-Fi network's name from
-/// apps without Location, and the router is the same on Wi-Fi and on a cable. Both addresses count, as
-/// many routers share the first and some large networks share the second.
+/// A network's router, which is how one is told from another: it is the same on Wi-Fi and on a cable, and
+/// needs no permission to read, as a Wi-Fi name does. Both addresses count, as many routers share the
+/// first and some large networks share the second.
 struct NetworkRouter: Codable, Hashable, Sendable {
     let address: String
     let hardwareAddress: String
@@ -44,44 +44,64 @@ struct NetworkRouter: Codable, Hashable, Sendable {
     }
 }
 
-/// A network with a limit of its own.
-struct LimitedNetwork: Codable, Equatable, Identifiable, Sendable {
+/// A limit, and where it applies: on one network, or on every one.
+struct LimitRule: Codable, Equatable, Identifiable, Sendable {
+    static let allNetworks = "All networks"
+
     var id = UUID()
     var name: String
-    var router: NetworkRouter
+    /// The network's router; nil is every network.
+    var router: NetworkRouter?
     var limit: RateLimit
     var isEnabled = true
+    /// The name was typed, so it stays; otherwise it is the network's Wi-Fi name once that is known.
+    var isNamedByHand: Bool?
 }
 
 /// What Network Limiter is set to do, kept as JSON where both the app (which writes it) and its helper
 /// (which acts on it, whether or not the app is open) read it.
 struct NetworkLimiterConfig: Codable, Equatable, Sendable {
-    enum Scope: String, Codable, CaseIterable, Sendable { case chosen, all }
-
     var isEnabled = false
-    /// Which networks are limited: those listed, or every one.
-    var scope = Scope.chosen
-    /// The limit for a network with none of its own, while `scope` is `.all`.
-    var allNetworks = RateLimit(downloadMbps: 5, uploadMbps: 5)
-    var networks: [LimitedNetwork] = []
+    /// In the order they were added.
+    var rules: [LimitRule] = []
 
-    /// The listed network behind `router`.
-    func network(behind router: NetworkRouter?) -> LimitedNetwork? {
-        router.flatMap { router in networks.first { $0.router == router } }
+    /// The one rule in force on the network behind `router`: of those switched on that fit it, one for
+    /// that network before one for every network, and then the one added last.
+    func rule(behind router: NetworkRouter?) -> LimitRule? {
+        guard isEnabled else { return nil }
+        let on = rules.filter(\.isEnabled)
+        return on.last { $0.router != nil && $0.router == router } ?? on.last { $0.router == nil }
     }
 
-    /// The limit on the network behind `router`: its own if it is listed and on, else the one for every
-    /// network. Nil when nothing is to be limited.
+    /// The limit on the network behind `router`. Nil when nothing is to be limited.
     func limit(behind router: NetworkRouter?) -> RateLimit? {
-        guard isEnabled else { return nil }
-        let limit: RateLimit
-        if let network = network(behind: router), network.isEnabled {
-            limit = network.limit.checked
-        } else if scope == .all {
-            limit = allNetworks.checked
-        } else {
-            return nil
+        guard let limit = rule(behind: router)?.limit.checked, !limit.isEmpty else { return nil }
+        return limit
+    }
+
+    /// Names the rules for the network behind `router` after its Wi-Fi, unless their names were typed.
+    mutating func rename(behind router: NetworkRouter, to wifiName: String) {
+        for index in rules.indices where rules[index].router == router && rules[index].isNamedByHand != true {
+            rules[index].name = wifiName
         }
-        return limit.isEmpty ? nil : limit
+    }
+}
+
+extension NetworkLimiterConfig {
+    /// How the file was before rules: networks with limits, and one limit for every network beside them.
+    private enum EarlierKeys: String, CodingKey { case networks, scope, allNetworks }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        isEnabled = try values.decode(Bool.self, forKey: .isEnabled)
+        let earlier = try decoder.container(keyedBy: EarlierKeys.self)
+        guard earlier.contains(.networks) else {
+            rules = try values.decode([LimitRule].self, forKey: .rules)
+            return
+        }
+        rules = try earlier.decode([LimitRule].self, forKey: .networks)
+        if try earlier.decode(String.self, forKey: .scope) == "all" {
+            rules.append(LimitRule(name: LimitRule.allNetworks, limit: try earlier.decode(RateLimit.self, forKey: .allNetworks)))
+        }
     }
 }

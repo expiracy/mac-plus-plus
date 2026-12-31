@@ -4,6 +4,7 @@ import SwiftUI
 /// the menu.
 struct NetworkLimiterSettingsView: View {
     @ObservedObject var model: NetworkLimiterService
+    @State private var wifiAccess = WiFiNames.shared.access
 
     var body: some View {
         SettingsPageLayout(AppFeature.network.title) {
@@ -20,14 +21,25 @@ struct NetworkLimiterSettingsView: View {
                 }
             }
             SettingsCard(title: "Limits") {
-                SettingsRow(symbol: "network", title: "Networks and speeds",
+                SettingsRow(symbol: "network", title: "Rules",
                             caption: "Which networks are limited, and how fast each may go, are on Network's page of the menu.") {
                     Button("Show") { appDelegate()?.openPanel(on: .network) }
+                }
+                SettingsRow(symbol: "wifi", title: "Wi-Fi names",
+                            caption: "Lists each network under its Wi-Fi name, which macOS gives only to apps allowed to use Location. mac++ never reads where you are.") {
+                    switch wifiAccess {
+                    case .notAsked: Button("Allow") { WiFiNames.shared.allow() }
+                    case .refused: Button("Open System Settings") { WiFiNames.shared.allow() }
+                    case .allowed: Text("Allowed").foregroundStyle(.secondary)
+                    }
                 }
             }
         }
         .onAppear { model.refresh() }
-        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in model.refresh() }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+            model.refresh()
+            wifiAccess = WiFiNames.shared.access
+        }
     }
 
     private var state: String {

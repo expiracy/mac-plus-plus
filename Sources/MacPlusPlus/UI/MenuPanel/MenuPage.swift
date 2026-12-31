@@ -2,17 +2,15 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// A tool's page of the dropdown, sorted into the bands `MenuPageView` draws top to bottom: the name
-/// over the tool's main switch and its choices, what is live now, any warnings, then titled lists.
+/// A tool's page of the dropdown, sorted into the bands `MenuPageView` draws top to bottom: the tool's
+/// name, what is live now, any warnings, then a card with its main switch and its titled lists.
 /// Every tool builds one of these, so their pages are drawn by the same view.
 struct MenuPageContent {
-    /// The tool's main switch, on the first line of its card.
+    /// The tool's main switch, at the top of the page's card.
     var primary: MenuEntry?
     /// What is happening now; empty draws the brand's quiet line, or no box at all.
     var live: [MenuEntry] = []
     var warnings: [MenuEntry] = []
-    /// The tool's general switches and choices, on the same card.
-    var toggles: [MenuEntry] = []
     /// Titled lists, in the order contributed.
     var groups: [MenuGroup] = []
     /// The line beside the main switch: what the tool is doing. Nil shows the switch's title.
@@ -79,11 +77,9 @@ struct MenuEntry: Identifiable {
         /// from here (`accent` for the action that is the point of the line). The dropdown stays open
         /// and re-reads state after the click.
         case live(fact: String, actionTitle: String?, accent: Bool)
-        /// A setting with a few named values, shown side by side; `selected` indexes `options`.
-        case choice(options: [String], selected: Int)
         /// A setting that stays put: the row's switch is its one target and the dropdown stays open.
         /// A switch that cannot act now is `disabled` and keeps its row, so nothing below it moves.
-        /// `primary` is the tool's main switch, which sits in the name band instead of the rows.
+        /// `primary` is the tool's main switch, which sits at the top of the page's card instead of in the rows.
         case toggle(isOn: Bool, disabled: Bool, primary: Bool)
         /// Something done once; the dropdown closes. `danger` is a last-resort command.
         case command(danger: Bool)
@@ -123,8 +119,6 @@ struct MenuEntry: Identifiable {
     var action: (() -> Void)?
     /// A live line's click anywhere but its button: show its detail elsewhere. The dropdown closes first.
     var open: (() -> Void)?
-    /// A choice's pick, by index into its options.
-    var select: ((Int) -> Void)?
     /// A row's second button, at its end (the pencil). The dropdown closes first.
     var secondary: (symbol: String, help: String, action: () -> Void)?
     /// A row's trash button, beside its second button: deletes once a second click confirms it. The
@@ -138,6 +132,8 @@ struct MenuEntry: Identifiable {
     var rename: ((String?) -> Void)?
     /// A command that leaves the dropdown open, such as one that adds a row to name in place.
     var keepsOpen = false
+    /// The one of its list in force now: marked Active.
+    var isActive = false
     /// Quiet text at the row's end: its keys ("⌃⌥P") or a count.
     var trailing: String?
     /// What `trailing` is, for VoiceOver ("Shortcut").
@@ -174,13 +170,6 @@ struct MenuEntry: Identifiable {
         var entry = MenuEntry(title: title, symbol: symbol, kind: .live(fact: fact, actionTitle: actionTitle, accent: accent),
                               action: action)
         entry.key = key
-        return entry
-    }
-
-    static func choice(_ title: String, symbol: String, options: [String], selected: Int,
-                              select: @escaping (Int) -> Void) -> MenuEntry {
-        var entry = MenuEntry(title: title, symbol: symbol, kind: .choice(options: options, selected: selected))
-        entry.select = select
         return entry
     }
 
@@ -321,11 +310,6 @@ final class MenuPageModel: ObservableObject {
         content = assemble()
     }
 
-    func pick(_ entry: MenuEntry, index: Int) {
-        entry.select?(index)
-        refresh()
-    }
-
     /// A live line clicked off its button: close, then show its detail.
     func open(_ entry: MenuEntry) {
         guard let open = entry.open else { return }
@@ -380,7 +364,7 @@ final class MenuPageModel: ObservableObject {
         openSubmenu = nil
         guard let action = entry.action else { return }
         switch entry.kind {
-        case .toggle, .live, .choice:
+        case .toggle, .live:
             action()
             refresh()
             // An owner that settles a beat later is read again once it has.

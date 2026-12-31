@@ -3,7 +3,7 @@ import SwiftUI
 
 /// MacsBored's page of mac++'s dropdown, Actions, drawn by the same view as MacsPane's: what it
 /// is doing beside the switch for all of it; then one list of your actions,
-/// each row with what it's called, what starts it, a pencil, a bin and its switch, and + Add on the
+/// each row with what it's called, what starts it, a pencil, a bin and its switch, and a + on the
 /// list's title for a new one. Passthrough apps are actions too ("An app is in front"). Accessibility
 /// and Open at login belong to the whole app (the dropdown's banner and Settings).
 @MainActor
@@ -112,7 +112,7 @@ enum MacsBoredMenu {
     // MARK: - The list
 
     /// The packs, each a card holding its actions, then every action in none, then every passthrough
-    /// app in none, with + Add on the title: a new action (the editor, on a blank one) or a new pack,
+    /// app in none, with a + on the title: a new action (the editor, on a blank one) or a new pack,
     /// named in place.
     private static func actions(_ model: MacsBoredService) -> MenuGroup {
         let config = model.config

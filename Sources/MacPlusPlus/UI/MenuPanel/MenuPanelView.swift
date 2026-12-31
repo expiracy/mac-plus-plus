@@ -348,26 +348,6 @@ struct FoldChevron: View {
     }
 }
 
-/// One of a few choices, side by side: a capsule, in the accent when it is the one chosen.
-struct PanelChipStyle: ButtonStyle {
-    var isSelected = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 11, weight: .medium))
-            .monospacedDigit()
-            .lineLimit(1)
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
-            .padding(.horizontal, 8)
-            .frame(minHeight: 22)
-            .frame(maxWidth: .infinity)
-            .background(Capsule().fill(isSelected
-                ? Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1)
-                : Color.primary.opacity(configuration.isPressed ? 0.16 : 0.07)))
-            .contentShape(Capsule())
-    }
-}
-
 /// Something that needs fixing before it works: its row in orange, with the one button that fixes it.
 struct PanelAttentionRow: View {
     let title: String

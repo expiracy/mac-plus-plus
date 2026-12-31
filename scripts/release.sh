@@ -52,7 +52,7 @@ mkdir -p "$DIST"
 
 echo "==> Signing"
 if [[ -n "$IDENTITY" ]]; then
-  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  codesign --force --options runtime --entitlements "$ROOT/App/mac++.entitlements" --timestamp --sign "$IDENTITY" "$APP"
 else
   echo "    No MACPLUSPLUS_SIGN_IDENTITY: an ad-hoc test build."
   codesign --force --sign - -r='designated => identifier "com.jgray.mac-plus-plus"' "$APP"

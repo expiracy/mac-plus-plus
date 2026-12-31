@@ -6,47 +6,69 @@ import Testing
     private let home = NetworkRouter(address: "192.168.1.1", hardwareAddress: "AA:BB:CC:00:11:22")
     private let cafe = NetworkRouter(address: "192.168.1.1", hardwareAddress: "aa:bb:cc:00:11:33")
 
-    private func config(_ scope: NetworkLimiterConfig.Scope, homeLimit: RateLimit = .init(downloadMbps: 5, uploadMbps: 2)) -> NetworkLimiterConfig {
-        NetworkLimiterConfig(isEnabled: true, scope: scope, allNetworks: .init(downloadMbps: 20, uploadMbps: nil),
-                             networks: [LimitedNetwork(name: "Home", router: home, limit: homeLimit)])
+    private func rule(_ router: NetworkRouter?, _ down: Double?, _ up: Double? = nil) -> LimitRule {
+        LimitRule(name: router == nil ? LimitRule.allNetworks : "Home", router: router,
+                  limit: .init(downloadMbps: down, uploadMbps: up))
     }
 
     // MARK: - Which limit
 
-    @Test func onlyListedNetworksAreLimitedWhenChosen() {
-        let config = config(.chosen)
+    @Test func aNetworksRuleLimitsOnlyThatNetwork() {
+        let config = NetworkLimiterConfig(isEnabled: true, rules: [rule(home, 5, 2)])
         #expect(config.limit(behind: home) == RateLimit(downloadMbps: 5, uploadMbps: 2))
         #expect(config.limit(behind: cafe) == nil)   // the same address, another router
         #expect(config.limit(behind: nil) == nil)
     }
 
-    @Test func everyNetworkIsLimitedAndAListedOneKeepsItsOwn() {
-        var config = config(.all)
-        #expect(config.limit(behind: home) == RateLimit(downloadMbps: 5, uploadMbps: 2))
+    @Test func aNetworksOwnRuleBeatsOneForAllHoweverNew() {
+        var config = NetworkLimiterConfig(isEnabled: true, rules: [rule(home, 5), rule(nil, 20)])
+        #expect(config.limit(behind: home) == RateLimit(downloadMbps: 5))
         #expect(config.limit(behind: cafe) == RateLimit(downloadMbps: 20))
         #expect(config.limit(behind: nil) == RateLimit(downloadMbps: 20))
-        config.networks[0].isEnabled = false
+        config.rules[0].isEnabled = false
         #expect(config.limit(behind: home) == RateLimit(downloadMbps: 20))
     }
 
-    @Test func aListedNetworkWithNoLimitIsAnException() {
-        #expect(config(.all, homeLimit: .init()).limit(behind: home) == nil)
+    @Test func ofTwoAlikeTheNewestThatIsOnWins() {
+        var config = NetworkLimiterConfig(isEnabled: true, rules: [rule(nil, 20), rule(home, 5), rule(home, 1), rule(nil, 30)])
+        #expect(config.rule(behind: home) == config.rules[2] && config.rule(behind: cafe) == config.rules[3])
+        config.rules[2].isEnabled = false
+        config.rules[3].isEnabled = false
+        #expect(config.rule(behind: home) == config.rules[1] && config.rule(behind: cafe) == config.rules[0])
+    }
+
+    @Test func aNetworksRuleWithNoLimitIsAnException() {
+        let config = NetworkLimiterConfig(isEnabled: true, rules: [rule(nil, 20), rule(home, nil)])
+        #expect(config.limit(behind: home) == nil && config.limit(behind: cafe) != nil)
     }
 
     @Test func switchedOffLimitsNothing() {
-        var config = config(.all)
-        config.isEnabled = false
+        let config = NetworkLimiterConfig(isEnabled: false, rules: [rule(nil, 20), rule(home, 5)])
         #expect(config.limit(behind: home) == nil && config.limit(behind: cafe) == nil)
     }
 
     @Test func speedsOutOfRangeInTheFileAreIgnored() {
-        #expect(config(.chosen, homeLimit: .init(downloadMbps: -3, uploadMbps: 1e9)).limit(behind: home) == nil)
-        #expect(config(.chosen, homeLimit: .init(downloadMbps: 0, uploadMbps: 1)).limit(behind: home) == RateLimit(uploadMbps: 1))
+        #expect(NetworkLimiterConfig(isEnabled: true, rules: [rule(home, -3, 1e9)]).limit(behind: home) == nil)
+        #expect(NetworkLimiterConfig(isEnabled: true, rules: [rule(home, 0, 1)]).limit(behind: home) == RateLimit(uploadMbps: 1))
     }
 
     @Test func theSettingsSurviveTheirFile() throws {
-        let written = config(.all, homeLimit: .init(downloadMbps: 0.5))
+        let written = NetworkLimiterConfig(isEnabled: true, rules: [rule(home, 0.5), rule(nil, 20)])
         #expect(try JSONDecoder().decode(NetworkLimiterConfig.self, from: JSONEncoder().encode(written)) == written)
+    }
+
+    @Test func aFileFromBeforeRulesIsRead() throws {
+        func read(scope: String) throws -> NetworkLimiterConfig {
+            try JSONDecoder().decode(NetworkLimiterConfig.self, from: Data("""
+            {"isEnabled": true, "scope": "\(scope)", "allNetworks": {"downloadMbps": 20}, "networks": [
+              {"id": "11111111-1111-1111-1111-111111111111", "name": "Home", "isEnabled": true, "limit": {"downloadMbps": 5},
+               "router": {"address": "192.168.1.1", "hardwareAddress": "aa:bb:cc:00:11:22"}}]}
+            """.utf8))
+        }
+        let chosen = try read(scope: "chosen")
+        #expect(chosen.rules.map(\.name) == ["Home"] && chosen.limit(behind: home) == RateLimit(downloadMbps: 5))
+        let all = try read(scope: "all")
+        #expect(all.limit(behind: home) == RateLimit(downloadMbps: 5) && all.limit(behind: cafe) == RateLimit(downloadMbps: 20))
     }
 
     // MARK: - Typing a speed
@@ -67,6 +89,10 @@ import Testing
         #expect(draft.missing == nil && draft.limit == RateLimit(downloadMbps: 5))
         draft.upload = "x"
         #expect(draft.missing != nil)
+        let everywhere = NetworkLimitDraft()   // has its name already
+        #expect(everywhere.missing == "Type a speed.")
+        everywhere.upload = "5"
+        #expect(everywhere.missing == nil)
     }
 
     @Test func aSavedDraftReachesTheFile() throws {
@@ -78,14 +104,70 @@ import Testing
         draft.name = " Home "
         draft.download = "5"
         draft.save(to: service)
-        let saved = try #require(NetworkLimiterService(url: url).config.networks.first)
+        let saved = try #require(NetworkLimiterService(url: url).config.rules.first)
         #expect(saved.name == "Home" && saved.router == home && saved.limit == RateLimit(downloadMbps: 5))
         // Edited, it is changed in place rather than listed twice.
         let edit = NetworkLimitDraft(editing: saved)
         edit.upload = "1"
         edit.save(to: service)
-        #expect(service.config.networks.map(\.limit) == [RateLimit(downloadMbps: 5, uploadMbps: 1)])
-        #expect(service.config.networks.map(\.id) == [saved.id])
+        #expect(service.config.rules.map(\.limit) == [RateLimit(downloadMbps: 5, uploadMbps: 1)])
+        #expect(service.config.rules.map(\.id) == [saved.id])
+    }
+
+    @Test func aSecondRuleForANetworkIsAddedBesideTheFirst() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("network-limiter-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let service = NetworkLimiterService(url: folder.appendingPathComponent("config.json"))
+        for speed in ["5", "1"] {
+            let draft = NetworkLimitDraft(adding: home, wifiName: "BT-1")
+            draft.download = speed
+            draft.save(to: service)
+        }
+        #expect(service.config.rules.map(\.limit.downloadMbps) == [5, 1])
+    }
+
+    // MARK: - Names
+
+    @Test func aNetworkTakesItsWiFiNameUnlessItsNameWasTyped() {
+        var config = NetworkLimiterConfig(isEnabled: true, rules: [rule(home, 5)])
+        config.rename(behind: cafe, to: "Cafe")
+        #expect(config.rules.map(\.name) == ["Home"])
+        config.rename(behind: home, to: "BT-1")
+        #expect(config.rules.map(\.name) == ["BT-1"])
+        config.rules[0].isNamedByHand = true
+        config.rename(behind: home, to: "BT-2")
+        #expect(config.rules.map(\.name) == ["BT-1"])
+    }
+
+    @Test func aDraftStartsWithTheWiFiNameAndATypedOneIsKept() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("network-limiter-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let service = NetworkLimiterService(url: folder.appendingPathComponent("config.json"))
+        let draft = NetworkLimitDraft(adding: home, wifiName: "BT-1")
+        #expect(draft.name == "BT-1")
+        draft.download = "5"
+        draft.save(to: service)
+        var saved = try #require(service.config.rules.first)
+        #expect(saved.name == "BT-1" && saved.isNamedByHand == false)
+
+        let typed = NetworkLimitDraft(editing: saved, wifiName: "BT-1")
+        typed.name = "Home"
+        typed.save(to: service)
+        saved = try #require(service.config.rules.first)
+        #expect(saved.name == "Home" && saved.isNamedByHand == true)
+
+        // Changing only the speed, away from the network, leaves whose name it is alone.
+        let speed = NetworkLimitDraft(editing: saved)
+        speed.download = "6"
+        speed.save(to: service)
+        #expect(service.config.rules.first?.isNamedByHand == true)
+
+        // Emptied on the network, it goes back to the Wi-Fi name.
+        let emptied = NetworkLimitDraft(editing: saved, wifiName: "BT-1")
+        emptied.name = ""
+        #expect(emptied.missing == nil)
+        emptied.save(to: service)
+        #expect(service.config.rules.first?.name == "BT-1" && service.config.rules.first?.isNamedByHand == false)
     }
 
     // MARK: - The networks the Mac is on

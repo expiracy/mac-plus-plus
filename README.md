@@ -11,15 +11,15 @@ affiliated with or endorsed by Vorssaint.
   Windows App, Citrix Viewer or a virtual machine while it is in front, and runs your own keyboard
   triggers everywhere else. See [docs/MacsBored.md](docs/MacsBored.md).
 - **Network Limiter** holds the Mac's download and upload under a speed you set, on the networks you
-  list or on all of them. See [docs/NetworkLimiter.md](docs/NetworkLimiter.md).
+  choose or on all of them. See [docs/NetworkLimiter.md](docs/NetworkLimiter.md).
 
 mac++'s mark is an apple with "++" inside. Click it in the menu bar and the dropdown opens on the page
 you used last. The tabs along its top move between the tools (⌘1, ⌘2 and ⌘3 do the same).
-Each page is that tool's own menu, drawn the same way for all: its name; a card with what it is doing now
-and its main switch; and its lists, each with *+ Add* on its title to make a new one. Its other settings
-are in Settings, under its name. Click a section's title to fold it; each page remembers what is folded. A
-page taller than the screen allows scrolls between the tabs and the foot of the dropdown, which belongs to
-the whole app:
+Each page is that tool's own menu, drawn the same way for all: its name, over one card with what it is
+doing now beside its main switch, then its lists, each with a *+* on its title to make a new one. Point at
+a row for its pencil and bin. Its other settings are in Settings, under its name. Click a list's title to
+fold it; each page remembers what is folded. A page taller than the screen allows scrolls between the tabs
+and the foot of the dropdown, which belongs to the whole app:
 
 - **Settings** (⌘,) opens mac++'s Settings, in a window.
 - **Quit** (⌘Q) stops MacsPane and MacsBored, which gives macOS every shortcut back first. Network

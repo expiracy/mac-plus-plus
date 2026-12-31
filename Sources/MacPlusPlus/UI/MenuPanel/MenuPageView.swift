@@ -1,13 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// A tool's page of the dropdown, drawn the same for every tool: the page's name with its Help at the
-/// end; under it one card that starts with what the tool is doing and its main switch, then its
-/// choices; any warning with its fix; then the lists, each under a title that folds it. All of it
-/// scrolls together, once it is taller than the screen leaves room for. A row of a list that can be
-/// reordered is dragged by its picture: the other rows slide aside (VoiceOver finds Move up and Move
-/// down among the row's actions). A row ends with its keys, its pencil and bin, then its switch. The
-/// dropdown around it adds the switcher, the bubble and the footer shared by every page.
+/// A tool's page of the dropdown, drawn the same for every tool: its name, with its Help across from it;
+/// any warning with its fix; then one card for everything else: what the tool is doing beside its main
+/// switch, and under that its lists, each under a title that folds it, their rows faded while the main
+/// switch is off. All of it scrolls together, once it is taller than the screen leaves room for. A row
+/// of a list that can be reordered is dragged by its picture: the other rows slide aside (VoiceOver finds
+/// Move up and Move down among the row's actions). A row ends with its keys and its switch, and before
+/// them, under the pointer, its pencil and bin. The dropdown around it adds the switcher, the bubble and
+/// the footer shared by every page.
 struct MenuPageView: View {
     @ObservedObject var model: MenuPageModel
     /// The tallest the page draws before it scrolls.
@@ -51,16 +52,11 @@ struct MenuPageView: View {
         let content = model.content
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        pageTitle
-                        mainCard(content)
-                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    title
                     if !content.live.isEmpty || model.brand.emptyLive != nil { liveCard(content.live) }
                     ForEach(content.warnings) { warningCard($0) }
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(content.groups) { groupCard($0) }
-                    }
+                    pageCard(content)
                 }
                 .padding(.horizontal, Metric.edge)
                 .overlayScroller()
@@ -176,20 +172,19 @@ struct MenuPageView: View {
 
     // MARK: - Bands
 
-    /// What the page is for ("Windows"), over its card, with the tool's Help at the end.
-    private var pageTitle: some View {
-        HStack(spacing: 6) {
-            SectionLabel(pageName)
-            Spacer(minLength: 0)
+    private var name: String { model.brand.feature ?? model.brand.name }
+
+    /// The tool's name, its Help across from it.
+    private var title: some View {
+        HStack {
+            SectionLabel(name)
+            Spacer()
             if let openHelp { HelpButton(subject: model.brand.name, action: openHelp) }
         }
     }
 
-    private var pageName: String { model.brand.feature ?? model.brand.name }
-
-    /// The card under the page's name: what the tool is doing and its main switch, then its choices.
-    /// The name is over the card, so the first line is only the status.
-    private func mainCard(_ content: MenuPageContent) -> some View {
+    /// The page's one card: what the tool is doing and its main switch, then its lists, a hairline over each.
+    private func pageCard(_ content: MenuPageContent) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let primary = content.primary, let isOn = primary.switchedOn {
                 HStack {
@@ -198,37 +193,16 @@ struct MenuPageView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
-                    Toggle(pageName, isOn: Binding(get: { isOn }, set: { _ in model.run(primary) }))
+                    Toggle(name, isOn: Binding(get: { isOn }, set: { _ in model.run(primary) }))
                         .toggleStyle(.switch)
                         .labelsHidden()
-                        .help(isOn ? "Turn \(pageName) off" : "Turn \(pageName) on")
+                        .help(isOn ? "Turn \(name) off" : "Turn \(name) on")
                 }
                 .padding(10)
             }
-            ForEach(content.toggles) { entry in
-                if case let .choice(options, selected) = entry.kind {
-                    choiceChips(entry, options: options, selected: selected)
-                } else {
-                    Divider().padding(.horizontal, PanelRowMetrics.horizontalInset)
-                    row(entry).background(PanelRowHighlight(isVisible: hoveredRow == entry.id))
-                }
-            }
+            ForEach(content.groups) { groupSection($0, stopped: content.primary?.switchedOn == false) }
         }
         .panelCard(padded: false)
-    }
-
-    /// A choice in the main card: its options side by side as chips, the chosen one in the accent.
-    private func choiceChips(_ entry: MenuEntry, options: [String], selected: Int) -> some View {
-        HStack(spacing: 4) {
-            ForEach(options.indices, id: \.self) { index in
-                Button(options[index]) { model.pick(entry, index: index) }
-                    .buttonStyle(PanelChipStyle(isSelected: index == selected))
-                    .accessibilityAddTraits(index == selected ? .isSelected : [])
-            }
-        }
-        .padding([.horizontal, .bottom], 10)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(entry.title)
     }
 
     /// What a section's title counts: how many of its switches are on, out of how many ("4/7"), or
@@ -287,16 +261,30 @@ struct MenuPageView: View {
         return PanelAttentionRow(title: entry.title, caption: nil, buttonTitle: button) { model.run(entry) }
     }
 
-    /// A titled list: its rows in a card, or its empty line, then the commands that always show at the
-    /// card's foot.
-    private func groupCard(_ group: MenuGroup) -> some View {
-        section(group.title, count: group.rows.count, tally: tally(group.rows), add: group.add) {
-            if group.rows.isEmpty, let empty = group.empty {
-                PanelEmptyNote(empty)
-            } else {
-                rows(group.rows, in: group)
+    /// A titled list of the page's card: a hairline, its title, then its rows, or its empty line, and the
+    /// commands that always show at its foot. An empty list starts folded. While the tool is `stopped`,
+    /// rows with switches fade; a list of things to click works all the same.
+    private func groupSection(_ group: MenuGroup, stopped: Bool) -> some View {
+        let folded = model.isFolded(group.title, isEmpty: group.rows.isEmpty)
+        let faded = stopped && group.rows.contains { $0.switchedOn != nil }
+        return VStack(alignment: .leading, spacing: 0) {
+            Divider().padding(.horizontal, PanelRowMetrics.horizontalInset)
+            groupTitle(group, folded: folded)
+            if !folded {
+                VStack(alignment: .leading, spacing: 0) {
+                    if group.rows.isEmpty, let empty = group.empty {
+                        Text(empty)
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, PanelRowMetrics.horizontalInset).padding(.bottom, 6)
+                    } else {
+                        rows(group.rows, in: group)
+                    }
+                    if !group.actions.isEmpty { rows(group.actions) }
+                }
+                .padding(.bottom, 4)
+                .opacity(faded ? 0.55 : 1)
             }
-            if !group.actions.isEmpty { rows(group.actions) }
         }
         .dropDestination(for: String.self) { items, _ in
             guard let dropOut = group.dropOut else { return false }
@@ -305,9 +293,42 @@ struct MenuPageView: View {
         }
     }
 
+    /// A list's title: a click folds the list to it, or opens it again. At its end, how many rows are on,
+    /// and the + that makes a new one.
+    private func groupTitle(_ group: MenuGroup, folded: Bool) -> some View {
+        HStack(spacing: 4) {
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { model.toggleCollapsed(group.title, isEmpty: group.rows.isEmpty) }
+            } label: {
+                HStack(spacing: 7) {
+                    FoldChevron(folded: folded).frame(width: 12)
+                    Text(group.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(folded ? "Show \(group.title)" : "Hide \(group.title)")
+            .accessibilityLabel(group.title)
+            .accessibilityValue(folded ? "Collapsed" : "Expanded")
+            if let tally = tally(group.rows) {
+                Text(tally)
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(tally.hasPrefix("0") ? Color.secondary : Color.accentColor)
+                    .accessibilityLabel(tally.contains("/") ? "\(tally.replacingOccurrences(of: "/", with: " of ")) on" : "\(tally) items")
+            }
+            if let add = group.add { addButton(add, to: group, folded: folded) }
+        }
+        .padding(.leading, PanelRowMetrics.horizontalInset)
+        // The + lines up with the switches under it.
+        .padding(.trailing, group.add == nil ? PanelRowMetrics.horizontalInset : 5)
+        .frame(height: 34)
+    }
+
     // MARK: - Cards and rows
 
-    /// What `rows` draws one card for: a run of plain rows, or a pack.
+    /// What `rows` draws together: a run of plain rows, or a pack.
     private struct RowBlock: Identifiable {
         /// A row and its place in the whole list.
         struct Row: Identifiable {
@@ -330,32 +351,31 @@ struct MenuPageView: View {
         }
     }
 
-    /// Rows on one card, a hairline between each; a pack is a card of its own. In a list that can be
-    /// reordered (`group.move`), a row is dragged by its picture: it lifts, and the others slide aside.
+    /// A list's rows, straight on the card they are in; a pack is a card of its own. In a list that can
+    /// be reordered (`group.move`), a row is dragged by its picture: it lifts, and the others slide aside.
     private func rows(_ entries: [MenuEntry], in group: MenuGroup? = nil) -> some View {
         let movable = group?.move != nil && entries.count > 1 ? group : nil
         let dragging = movable != nil && drag?.group == movable?.id
         return VStack(spacing: Metric.gap) {
             ForEach(blocks(entries)) { block in
                 if let pack = block.rows[0].entry.pack {
-                    packCard(block.rows[0].entry, pack).id(block.id)
+                    packCard(block.rows[0].entry, pack)
+                        .padding(.horizontal, 8).padding(.bottom, 4)
+                        .id(block.id)
                 } else {
                     VStack(spacing: 0) {
                         ForEach(block.rows) { item in
-                            groupedRow(item.entry, at: item.index, first: item.id == block.id, count: entries.count,
-                                       movable: movable, dragging: dragging)
+                            groupedRow(item.entry, at: item.index, count: entries.count, movable: movable,
+                                       dragging: dragging)
                         }
                     }
-                    .panelCard(padded: false)
                 }
             }
         }
     }
 
-    /// One row of a card: a hairline over it (but the first), then the row, and what it stands for
-    /// under it while it is open.
-    private func groupedRow(_ entry: MenuEntry, at index: Int, first: Bool, count: Int,
-                            movable: MenuGroup?, dragging: Bool) -> some View {
+    /// One row, and what it stands for under it while it is open.
+    private func groupedRow(_ entry: MenuEntry, at index: Int, count: Int, movable: MenuGroup?, dragging: Bool) -> some View {
         let lifted = dragging && drag?.from == index
         let open = model.peeking == entry.id
         return VStack(spacing: 0) {
@@ -364,8 +384,6 @@ struct MenuPageView: View {
         }
         .background(PanelRowHighlight(isVisible: open || hoveredRow == entry.id && !lifted))
         .modifier(LiftedRow(lifted: lifted))
-        .panelRowSeparator(first: first || dragging,
-                           leading: entry.hasIcon ? PanelRowMetrics.separatorInset : PanelRowMetrics.horizontalInset)
         .id(entry.id)
         .modifier(PackDraggable(id: entry.dragID, title: entry.title))
         .offset(y: rowOffset(index, count: count, dragging: dragging))
@@ -379,8 +397,8 @@ struct MenuPageView: View {
     }
 
     /// A pack: a card holding its rows, under a line with its chevron, picture, name and what it works
-    /// in, how many of its rows are on, its pencil and bin, and its switch. A click on the line folds it
-    /// to that line, as a section's title does. Switched off, its rows fade: none of them runs.
+    /// in, its pencil and bin, how many of its rows are on, and its switch. A click on the line folds it
+    /// to that line, as a list's title does. Switched off, its rows fade: none of them runs.
     private func packCard(_ entry: MenuEntry, _ pack: MenuPack) -> some View {
         let isOn = entry.switchedOn ?? true
         let folded = model.isFolded(entry.id, isEmpty: false)
@@ -410,13 +428,13 @@ struct MenuPageView: View {
                     .accessibilityValue(folded ? "Collapsed" : "Expanded")
                 }
                 Spacer(minLength: 4)
+                rowEnd(entry, dim: !isOn)
                 if let tally = tally(pack.rows), tally.contains("/") {
                     Text(tally)
                         .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color.accentColor)
                         .accessibilityLabel("\(tally.replacingOccurrences(of: "/", with: " of ")) on")
                 }
-                rowEnd(entry, dim: !isOn)
                 switchControl(entry, isOn: isOn)
             }
             .padding(.horizontal, 6)
@@ -511,9 +529,15 @@ struct MenuPageView: View {
         }
     }
 
-    /// The end of a row, before its switch: its keys, then its pencil and bin.
+    /// The end of a row, before its switch: its pencil and bin, which show under the pointer, then its keys.
     private func rowEnd(_ entry: MenuEntry, dim: Bool) -> some View {
         HStack(spacing: 4) {
+            HStack(spacing: 0) {
+                if let secondary = entry.secondary {
+                    secondaryButton(entry, secondary, hovered: hoveredEdit == entry.id)
+                }
+                if entry.trash != nil { trashButton(entry) }
+            }
             if let trailing = entry.trailing {
                 if entry.peek.isEmpty {
                     Text(trailing)
@@ -526,13 +550,12 @@ struct MenuPageView: View {
                     peekButton(entry, trailing, dim: dim)
                 }
             }
-            HStack(spacing: 0) {
-                if let secondary = entry.secondary {
-                    secondaryButton(entry, secondary, hovered: hoveredEdit == entry.id)
-                }
-                if entry.trash != nil { trashButton(entry) }
-            }
         }
+    }
+
+    /// A row's pencil or bin at rest: clear until the pointer is on the row, yet still there for VoiceOver.
+    private func quiet(_ entry: MenuEntry) -> AnyShapeStyle {
+        hoveredRow == entry.id ? AnyShapeStyle(.secondary) : AnyShapeStyle(.clear)
     }
 
     @ViewBuilder private func row(_ entry: MenuEntry, handle: RowHandle? = nil) -> some View {
@@ -547,6 +570,7 @@ struct MenuPageView: View {
                 } else {
                     Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.tail)
                         .modifier(RowActions(moves: moves(handle)))
+                    if entry.isActive { activeBadge }
                     Spacer(minLength: 4)
                     rowEnd(entry, dim: !isOn)
                 }
@@ -563,23 +587,26 @@ struct MenuPageView: View {
             }
             .onHover { hover(entry, $0) }
             .disabled(disabled)
-        case let .choice(options, selected):
-            HStack(spacing: PanelRowMetrics.iconSpacing) {
-                icon(entry, tint: .accentColor)
-                Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                Spacer(minLength: 4)
-                Picker(entry.title, selection: Binding(get: { selected }, set: { model.pick(entry, index: $0) })) {
-                    ForEach(options.indices, id: \.self) { Text(options[$0]).tag($0) }
-                }
-                .pickerStyle(.segmented).controlSize(.small).labelsHidden().fixedSize()
-            }
-            .padding(.horizontal, 10)
-            .frame(height: Metric.row)
         case let .command(danger):
             commandRow(entry, danger: danger, handle: handle)
         case .live, .warning:
             EmptyView()
         }
+    }
+
+    /// Beside the name of the row in force now.
+    private var activeBadge: some View {
+        HStack(spacing: 4) {
+            Circle().frame(width: 5, height: 5)
+            Text("Active")
+        }
+        .font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(.green)
+        .padding(.horizontal, 6)
+        .frame(height: 17)
+        .background(Capsule().fill(Color.green.opacity(0.15)))
+        .fixedSize()
+        .accessibilityElement(children: .combine)
     }
 
     /// A row you click: the whole line is the target and lights under the pointer. A command that adds
@@ -665,7 +692,7 @@ struct MenuPageView: View {
         Button { model.runSecondary(entry) } label: {
             Image(systemName: secondary.symbol)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(hovered ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                .foregroundStyle(hovered ? AnyShapeStyle(Color.accentColor) : quiet(entry))
                 .frame(width: 26, height: 24)
                 .background {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -693,7 +720,7 @@ struct MenuPageView: View {
                 }
             }
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(asking ? AnyShapeStyle(Color.white) : hot ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+            .foregroundStyle(asking ? AnyShapeStyle(Color.white) : hot ? AnyShapeStyle(Color.red) : quiet(entry))
             .frame(width: asking ? 44 : 26, height: asking ? 22 : 24)
             .background {
                 RoundedRectangle(cornerRadius: asking ? 11 : 6, style: .continuous)
@@ -708,42 +735,23 @@ struct MenuPageView: View {
         .accessibilityLabel(asking ? "Confirm delete \(entry.title)" : "Delete \(entry.title)")
     }
 
-    /// The system switch, wired to the entry's own action so the registry stays the one source of state.
-    // MARK: - Sections
-
-    /// A titled card of rows that folds to its title: click the title (a chevron before it) to fold
-    /// or open it. Folded, the title says how many rows it holds. An empty section starts folded.
+    /// The + at the end of a list's title: it opens the list, then makes a new row (or opens its choices,
+    /// in a bubble hanging from it). It takes the accent under the pointer and while its choices are open.
     @ViewBuilder
-    private func section<Rows: View>(_ title: String, count: Int, tally: String?, add: MenuEntry? = nil,
-                                     @ViewBuilder rows: () -> Rows) -> some View {
-        let folded = model.isFolded(title, isEmpty: count == 0)
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
-                FoldTitle(title: title, folded: folded) { model.toggleCollapsed(title, isEmpty: count == 0) }
-                if let tally {
-                    Text(tally)
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(tally.hasPrefix("0") ? Color.secondary : Color.accentColor)
-                        .accessibilityLabel(tally.contains("/") ? "\(tally.replacingOccurrences(of: "/", with: " of ")) on" : "\(tally) items")
-                }
-                if let add { addButton(add, section: title, count: count, folded: folded) }
-            }
-            if !folded { card(rows) }
-        }
-    }
-
-    /// "+ Add" at the end of a section's title, on the panel's button face: it opens the section, then makes
-    /// a new row (or opens its choices, in a bubble hanging from it). It deepens under the pointer and
-    /// while its choices are open.
-    @ViewBuilder
-    private func addButton(_ add: MenuEntry, section title: String, count: Int, folded: Bool) -> some View {
+    private func addButton(_ add: MenuEntry, to group: MenuGroup, folded: Bool) -> some View {
         let hot = hoveredAdd == add.id || model.openSubmenu == add.id
         let button = Button {
-            if folded { model.toggleCollapsed(title, isEmpty: count == 0) }
+            if folded { model.toggleCollapsed(group.title, isEmpty: group.rows.isEmpty) }
             if add.submenu.isEmpty { model.run(add) }
             else { withAnimation(.bouncy(duration: 0.25)) { model.toggleSubmenu(add) } }
         } label: {
-            PanelAddLabel(isLit: hot)
+            Image(systemName: "plus")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(hot ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                .frame(width: 26, height: 24)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.accentColor.opacity(hot ? 0.13 : 0)))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { inside in hoveredAdd = inside ? add.id : (hoveredAdd == add.id ? nil : hoveredAdd) }
@@ -753,11 +761,7 @@ struct MenuPageView: View {
         else { button.anchorPreference(key: SubmenuAnchorKey.self, value: .bounds) { [add.id: $0] } }
     }
 
-    /// A section's cards: its rows, then its commands.
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(spacing: Metric.gap) { content() }
-    }
-
+    /// The system switch, wired to the entry's own action so the registry stays the one source of state.
     private func switchControl(_ entry: MenuEntry, isOn: Bool) -> some View {
         Toggle(entry.title, isOn: Binding(get: { isOn }, set: { _ in model.run(entry) }))
             .toggleStyle(.switch)
@@ -824,7 +828,7 @@ private struct LiftedRow: ViewModifier {
     }
 }
 
-/// "+ Add" at the end of a section's title.
+/// "+ Add" at the end of an editor's section title.
 struct PanelAddLabel: View {
     let isLit: Bool
 
