@@ -172,7 +172,7 @@ struct TimeChoice: View {
     }
 }
 
-/// A section's heading as the Actions list draws its own: a chevron that folds it, the name in small
+/// A section's heading: a chevron that folds it, the name in small
 /// capitals, a count in the accent, and + Add at its end (nil for none), which opens it if folded.
 /// Folded, `summary` says what it holds; open, `trailing` says how its rows go together.
 struct EditorSectionTitle: View {
@@ -306,7 +306,7 @@ struct AddChoice {
     let action: () -> Void
 }
 
-/// "+ Add" as the dropdown's section titles draw it.
+/// "+ Add" at the end of a section's title.
 struct AddPill: View {
     let help: String
     var open = false

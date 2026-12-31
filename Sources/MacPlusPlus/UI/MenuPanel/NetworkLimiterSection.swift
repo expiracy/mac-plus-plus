@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Network Limiter's page of mac++'s dropdown. The switch at the top is all of it; beside it,
-/// what is limited now. Then whether listed networks or every network are limited, and the list of
-/// networks, each with its limit, a pencil, a bin and its switch; + Add takes the network the Mac is on.
+/// Network Limiter's page of mac++'s dropdown. The switch at the top is all of it; beside it, what is
+/// limited now. Then the rules, each for one network or for every one, with its limit, a pencil, a bin
+/// and its switch; the one in force is marked. The + makes one for the network the Mac is on, or for all.
 @MainActor
 enum NetworkLimiterMenu {
     static let brand = MenuPageBrand(name: AppFeature.network.tool, logo: HelpContent.symbolMark(AppFeature.network.symbol),
@@ -22,7 +22,7 @@ enum NetworkLimiterMenu {
         return MenuPageTab(feature: .network, model: page, help: NetworkLimiterHelp.content) { [weak service] name in
             MainActor.assumeIsolated {
                 guard let service, name == editorPage else { return nil }
-                return editor(NetworkLimitDraft(adding: service.currentRouter), service)
+                return editor(NetworkLimitDraft(adding: service.currentRouter, wifiName: service.wifiName), service)
             }
         }
     }
@@ -36,6 +36,11 @@ enum NetworkLimiterMenu {
         MenuPanelFocus.shared.open(editorPage, editor(draft, model))
     }
 
+    private static func draft(editing rule: LimitRule, _ model: NetworkLimiterService) -> NetworkLimitDraft {
+        let isHere = rule.router != nil && rule.router == model.currentRouter
+        return NetworkLimitDraft(editing: rule, wifiName: isHere ? model.wifiName : nil)
+    }
+
     static func content(_ model: NetworkLimiterService) -> MenuPageContent {
         var content = MenuPageContent()
         content.primary = .toggle("Limit network speed", symbol: AppFeature.network.symbol, isOn: model.config.isEnabled,
@@ -45,8 +50,7 @@ enum NetworkLimiterMenu {
         }
         content.liveFact = statusLine(model)
         content.warnings = warnings(model)
-        content.groups = [networks(model)]
-        content.toggles = scope(model)
+        content.groups = [rules(model)]
         return content
     }
 
@@ -55,7 +59,8 @@ enum NetworkLimiterMenu {
         guard model.config.isEnabled else { return "Every network runs at full speed" }
         guard case .running = model.helper else { return "Not limiting yet" }
         guard !model.networks.isEmpty else { return "Not connected to a network" }
-        let name = model.config.network(behind: model.currentRouter)?.name ?? "This network"
+        let named = model.config.rules.last { $0.router != nil && $0.router == model.currentRouter }
+        let name = named?.name ?? model.wifiName ?? "This network"
         return "\(name) · \(model.appliedNow?.label ?? "no limit")"
     }
 
@@ -64,64 +69,53 @@ enum NetworkLimiterMenu {
     private static func warnings(_ model: NetworkLimiterService) -> [MenuEntry] {
         var warnings: [MenuEntry] = []
         if let failure = model.failure { warnings.append(.warning(failure)) }
+        if model.canAskForWiFiName {
+            warnings.append(.warning("Wi-Fi names need Location", actionTitle: "Allow") { WiFiNames.shared.allow() })
+        }
         guard model.config.isEnabled, !model.isChangingHelper else { return warnings }
         let install: () -> Void = { [weak model] in model?.installHelper() }
         switch model.helper {
         case .missing: warnings.append(.warning("Limits need a helper, installed once", actionTitle: "Install", action: install))
-        case .outdated: warnings.append(.warning("The helper is from another version of mac++", actionTitle: "Update", action: install))
+        case .outdated: warnings.append(.warning("The helper needs an update", actionTitle: "Update", action: install))
         case .stopped: warnings.append(.warning("The helper isn't running", actionTitle: "Reinstall", action: install))
         case let .running(status): if let problem = status.problem { warnings.append(.warning(problem)) }
         }
         return warnings
     }
 
-    // MARK: - Lists
+    // MARK: - The rules
 
-    private static func scope(_ model: NetworkLimiterService) -> [MenuEntry] {
-        let scopes = NetworkLimiterConfig.Scope.allCases
-        var rows = [MenuEntry.choice("Limit", symbol: "network", options: ["Networks listed", "All networks"],
-                                     selected: scopes.firstIndex(of: model.config.scope) ?? 0) { [weak model] in
-            model?.setScope(scopes[$0])
-        }]
-        if model.config.scope == .all {
-            let edit: () -> Void = { [weak model] in
-                guard let model else { return }
-                MainActor.assumeIsolated { Self.edit(NetworkLimitDraft(allNetworks: model.config.allNetworks), model) }
-            }
-            var row = MenuEntry.command("Every other network", symbol: "globe", keepsOpen: true,
-                                        secondary: ("pencil", "Edit", edit), action: edit)
-            row.trailing = model.config.allNetworks.label
-            row.trailingLabel = "Limit"
-            rows.append(row)
-        }
-        return rows
-    }
-
-    private static func networks(_ model: NetworkLimiterService) -> MenuGroup {
-        let rows = model.config.networks.map { network in
-            var row = MenuEntry.toggle(network.name, symbol: "wifi",
-                                       isOn: network.isEnabled, key: "network-\(network.id)",
+    private static func rules(_ model: NetworkLimiterService) -> MenuGroup {
+        let active = model.activeRule?.id
+        let rows = model.config.rules.map { rule in
+            var row = MenuEntry.toggle(rule.name, symbol: rule.router == nil ? "globe" : "wifi",
+                                       isOn: rule.isEnabled, key: "rule-\(rule.id)",
                                        secondary: ("pencil", "Edit", { [weak model] in
                                            guard let model else { return }
-                                           MainActor.assumeIsolated { edit(NetworkLimitDraft(editing: network), model) }
+                                           MainActor.assumeIsolated { edit(draft(editing: rule, model), model) }
                                        }),
-                                       trash: ("Delete \(network.name)", { [weak model] in model?.delete(network.id) })) {
-                [weak model] in model?.toggle(network.id)
+                                       trash: ("Delete \(rule.name)", { [weak model] in model?.delete(rule.id) })) {
+                [weak model] in model?.toggle(rule.id)
             }
             row.keepsOpen = true   // its pencil opens another page of the dropdown
-            row.trailing = network.limit.label
+            row.trailing = rule.limit.label
             row.trailingLabel = "Limit"
+            row.isActive = rule.id == active
             return row
         }
-        // The network the Mac is on, or its limit to change if it's listed already.
-        let add = MenuEntry.command("Add this network", symbol: "plus", key: "network-new", keepsOpen: true) { [weak model] in
-            guard let model else { return }
-            MainActor.assumeIsolated {
-                let listed = model.config.network(behind: model.currentRouter)
-                edit(listed.map(NetworkLimitDraft.init(editing:)) ?? NetworkLimitDraft(adding: model.currentRouter), model)
-            }
-        }
-        return MenuGroup(title: "Networks", rows: rows, add: add,
-                         empty: "None yet. Join a network, then click Add to give it a limit.")
+        let add = MenuEntry.submenu("Add a rule", symbol: "plus", key: "rule-new", items: [
+            .command("This network", symbol: "wifi", key: "rule-new-network", keepsOpen: true) { [weak model] in
+                guard let model else { return }
+                MainActor.assumeIsolated {
+                    edit(NetworkLimitDraft(adding: model.currentRouter, wifiName: model.wifiName), model)
+                }
+            },
+            .command(LimitRule.allNetworks, symbol: "globe", key: "rule-new-all", keepsOpen: true) { [weak model] in
+                guard let model else { return }
+                MainActor.assumeIsolated { edit(NetworkLimitDraft(), model) }
+            },
+        ])
+        return MenuGroup(title: "Rules", rows: rows, add: add,
+                         empty: "None yet. Click Add to limit this network, or all of them.")
     }
 }

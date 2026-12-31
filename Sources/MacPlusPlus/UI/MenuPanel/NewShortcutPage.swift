@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// "New shortcut", a page of the dropdown opened by Add beside Shortcuts: press the keys, then click
+/// "New shortcut", a page of the dropdown opened by the + beside Shortcuts: press the keys, then click
 /// the box the window goes to on one of the layouts, or click a preset, and add it. The keys are waited for as soon as the page opens; while they are, MacsPane's own
 /// shortcuts don't run, so keys already in use can be pressed and moved here.
 final class NewShortcutModel: ObservableObject {
@@ -199,7 +199,7 @@ struct NewShortcutView: View {
     @ViewBuilder
     private func presetTiles(_ config: MacsPaneConfig) -> some View {
         if config.presets.isEmpty {
-            PanelEmptyNote("No presets yet. Save one with Add beside Presets on MacsPane's page.")
+            PanelEmptyNote("No presets yet. Save one with the + beside Presets on MacsPane's page.")
         } else {
             LazyVGrid(columns: Self.columns, spacing: 10) {
                 ForEach(config.presets, id: \.id) { preset in

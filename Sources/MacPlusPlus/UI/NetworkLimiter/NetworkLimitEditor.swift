@@ -1,33 +1,37 @@
 import SwiftUI
 
-/// A limit being edited, as typed: a network's (its name too), or the one for every network.
+/// A rule being added or edited, as typed: its network's name, unless it is for every network, and its limit.
 final class NetworkLimitDraft: ObservableObject {
-    enum Subject {
-        case new(NetworkRouter)
-        case network(LimitedNetwork)
-        case allNetworks
-        /// Adding, with no network to add.
-        case offline
-    }
-
-    let subject: Subject
+    /// The rule as it was; nil when adding one for the network in use, and there is none.
+    let rule: LimitRule?
+    let isNew: Bool
+    /// The network's Wi-Fi name, when the Mac is on it and may know.
+    let wifiName: String?
     @Published var name = ""
     @Published var download = ""
     @Published var upload = ""
 
-    init(adding router: NetworkRouter?) {
-        subject = router.map(Subject.new) ?? .offline
+    /// A new rule for the network behind `router`.
+    init(adding router: NetworkRouter?, wifiName: String? = nil) {
+        rule = router.map { LimitRule(name: "", router: $0, limit: RateLimit()) }
+        isNew = true
+        self.wifiName = wifiName
+        name = wifiName ?? ""
     }
 
-    init(editing network: LimitedNetwork) {
-        subject = .network(network)
-        name = network.name
-        show(network.limit)
+    /// A new rule for every network.
+    init() {
+        rule = LimitRule(name: LimitRule.allNetworks, limit: RateLimit())
+        isNew = true
+        wifiName = nil
     }
 
-    init(allNetworks limit: RateLimit) {
-        subject = .allNetworks
-        show(limit)
+    init(editing rule: LimitRule, wifiName: String? = nil) {
+        self.rule = rule
+        isNew = false
+        self.wifiName = wifiName
+        name = rule.name
+        show(rule.limit)
     }
 
     private func show(_ limit: RateLimit) {
@@ -38,14 +42,11 @@ final class NetworkLimitDraft: ObservableObject {
     }
 
     var title: String {
-        switch subject {
-        case .new, .offline: "Add Network"
-        case let .network(network): network.name
-        case .allNetworks: "All Networks"
-        }
+        if isNew { return isForAllNetworks ? "Limit All Networks" : "Limit This Network" }
+        return rule?.name ?? ""
     }
 
-    var hasName: Bool { if case .allNetworks = subject { false } else { true } }
+    var isForAllNetworks: Bool { rule.map { $0.router == nil } ?? false }
 
     /// The limit typed, or nil while a field holds something that isn't a speed.
     var limit: RateLimit? {
@@ -53,64 +54,70 @@ final class NetworkLimitDraft: ObservableObject {
         return RateLimit(downloadMbps: down, uploadMbps: up)
     }
 
-    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The name typed; left empty, the Wi-Fi name if it is known.
+    private var chosenName: String {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? wifiName ?? "" : typed
+    }
 
     /// What is still to be filled in before it can be saved.
     var missing: String? {
-        if case .offline = subject { return "Join a network first." }
-        if hasName, trimmedName.isEmpty { return "Give the network a name." }
+        if rule == nil { return "Join a network first." }
+        if !isForAllNetworks, chosenName.isEmpty { return "Give the network a name." }
         if limit == nil { return "Speeds are from \(RateLimit.range.lowerBound.formatted()) to \(RateLimit.range.upperBound.formatted()) Mbps." }
-        // A listed network with no limit is an exception to the one for every network; a new one is a slip.
-        if case .new = subject, limit?.isEmpty == true { return "Type a speed." }
+        // A network's rule with no limit is an exception to one for every network; any other is a slip.
+        if limit?.isEmpty == true, isNew || isForAllNetworks { return "Type a speed." }
         return nil
     }
 
     func save(to model: NetworkLimiterService) {
-        guard missing == nil, let limit else { return }
-        switch subject {
-        case let .new(router): model.save(LimitedNetwork(name: trimmedName, router: router, limit: limit))
-        case var .network(network):
-            network.name = trimmedName
-            network.limit = limit
-            model.save(network)
-        case .allNetworks: model.setAllNetworks(limit)
-        case .offline: break
+        guard missing == nil, var rule, let limit else { return }
+        rule.limit = limit
+        if !isForAllNetworks, chosenName != rule.name {
+            rule.name = chosenName
+            rule.isNamedByHand = chosenName != wifiName
         }
+        model.save(rule)
     }
 }
 
-/// The page a limit is set on: the network's name, then its fastest download and upload.
+/// A rule's page: the network's name, then its fastest download and upload.
 struct NetworkLimitEditor: View {
     @ObservedObject var draft: NetworkLimitDraft
     @FocusState private var naming: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if case .offline = draft.subject {
+            if draft.rule == nil {
                 PanelEmptyNote("Your Mac isn't on a network. Join the one to limit, then come back.")
             } else {
-                if draft.hasName {
+                if !draft.isForAllNetworks {
                     FormGroup(title: "Network", caption: nameNote) {
                         FormRow(label: "Name", divider: false) {
-                            TextField("Home", text: $draft.name).textFieldStyle(.roundedBorder).focused($naming)
+                            TextField(draft.wifiName ?? "Home", text: $draft.name).textFieldStyle(.roundedBorder).focused($naming)
                         }
                     }
                 }
-                FormGroup(title: "Fastest speed", caption: "8 Mbps is 1 MB a second. Leave one empty for no limit that way.") {
+                FormGroup(title: "Fastest speed", caption: speedNote) {
                     speed("Download", $draft.download, divider: false)
                     speed("Upload", $draft.upload)
                 }
             }
         }
         .padding(12)
-        .onAppear { if case .new = draft.subject { naming = true } }
+        .onAppear { if draft.isNew, !draft.isForAllNetworks, draft.wifiName == nil { naming = true } }
     }
 
     private var nameNote: String? {
-        if case let .new(router) = draft.subject {
-            return "The network you're on now, known by its router (\(router.address)). macOS keeps its Wi-Fi name from apps, so give it one."
+        if draft.isNew, let router = draft.rule?.router {
+            return "The network you're on now, known by its router (\(router.address))."
         }
-        return nil
+        return draft.wifiName.map { "Leave it empty to use the Wi-Fi name, \($0)." }
+    }
+
+    private var speedNote: String {
+        let units = "8 Mbps is 1 MB a second. Leave one empty for no limit that way."
+        return draft.isForAllNetworks ? units + " A network with a rule of its own uses that instead." : units
     }
 
     private func speed(_ label: String, _ text: Binding<String>, divider: Bool = true) -> some View {

@@ -26,7 +26,7 @@ final class NetworkLimiterHelper {
     static let command = "network-limiter-helper"
     static let label = "com.jgray.mac-plus-plus.network-limiter"
     /// Raised when the installed copy must be replaced to work with this app.
-    static let version = 1
+    static let version = 2
     static let folder = URL(fileURLWithPath: "/var/run/\(label)")
     static let statusURL = folder.appendingPathComponent("status.json")
 

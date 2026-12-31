@@ -16,14 +16,14 @@ applying presets, drawing layouts and settings) starts from MacsPane's page of t
   layouts and let go. Letting go anywhere else leaves the window where you dropped it. An island on
   the left, *Suggested*, offers to tile the window beside the apps you used last ("+ Mail"), and one
   on the right, *Presets*, holds yours. A name cut short scrolls while you aim at its tile.
-- **Presets.** *Add* beside *Presets* in the menu offers two ways. *From the current desktop* saves the windows
+- **Presets.** The *+* beside *Presets* in the menu offers two ways. *From the current desktop* saves the windows
   on your screen as a preset straight away and lets you name it in the list. *Draw one…* opens the
   editor instead: the screen
   dims, drag to draw a box, drag a box to move it, pull its edges to resize it, and click *Choose an
   app* in each box to say what opens there. Clicking a preset in the menu (or dropping a window on it
   in the notch) puts each app back in its place, opening any that are closed, and an Undo grows out
   of the notch for a few seconds, with an × to dismiss it sooner. A preset's pencil opens it in the editor again.
-- **Layouts.** *Add* beside *Layouts in the notch* offers the same two: *Draw one…* opens the same editor with empty boxes,
+- **Layouts.** The *+* beside *Layouts in the notch* offers the same two: *Draw one…* opens the same editor with empty boxes,
   for the picker, and *From the current desktop* saves one with a box where each window is. Every
   layout, built-in or your own, is listed in the menu with a pencil to change it, a bin to delete it
   and a switch for whether the notch offers it. Deleted built-ins come back
@@ -31,7 +31,7 @@ applying presets, drawing layouts and settings) starts from MacsPane's page of t
   reorder it; the notch offers its layouts in the same order as the
   menu. *Hold for*, how long a dragged window rests on the notch before the picker opens, is in
   *Settings › Windows*, which also shows or opens the settings file.
-- **Shortcuts.** *Add* beside *Shortcuts* opens *New Shortcut* in the menu: press the keys (with ⌘, ⌃
+- **Shortcuts.** The *+* beside *Shortcuts* opens *New Shortcut* in the menu: press the keys (with ⌘, ⌃
   or ⌥, or a function key alone), then under *What they do* click the box the window goes to on one of the layouts, each drawn small
   with its boxes numbered; or switch to *Apply a preset* and click one. Then *Add Shortcut*.
   The editor gives them too: every layout box has *Add shortcut*. Pressing a box's keys in any app

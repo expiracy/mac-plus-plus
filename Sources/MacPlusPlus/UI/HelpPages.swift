@@ -12,7 +12,7 @@ enum AppHelp {
             .init("menubar.rectangle", "The menu",
                   "Click the apple in the menu bar. Each tool has a page of it; switch between them at its top."),
             .init("square.stack", "A tool's page",
-                  "The tool's switch, what it's doing now, and its lists: MacsPane's layouts, presets and shortcuts, MacsBored's actions, Network Limiter's networks. + Add on a list makes a new one; a row's pencil changes it."),
+                  "The tool's switch, what it's doing now, and its lists: MacsPane's layouts, presets and shortcuts, MacsBored's actions, Network Limiter's rules. The + on a list makes a new one; a row's pencil changes it."),
             .init("gearshape", "Settings and Help",
                   "Settings, at the foot of the menu, opens a window: Accessibility, Open at login and the menu's size, each tool's own settings, and every Help. The ? beside a tool's name opens its Help in the menu."),
         ], footnote: "MacsPane decides where windows go; MacsBored decides what happens when you do something; Network Limiter decides how fast a network may go."),
@@ -55,9 +55,9 @@ enum MacsPaneHelp {
         ], footnote: "After a move, Undo at the notch puts the windows back where they were."),
         topics: [
             .init("square.grid.2x2", "Layouts",
-                  "A layout is a screen cut into boxes. The notch offers the ones switched on, in the menu's order. Add saves the windows on screen as one, or draws your own."),
+                  "A layout is a screen cut into boxes. The notch offers the ones switched on, in the menu's order. The + saves the windows on screen as one, or draws your own."),
             .init("square.stack.3d.up", "Presets",
-                  "A preset is a set of apps and where each one goes. Add saves your desktop as one, or draws one."),
+                  "A preset is a set of apps and where each one goes. The + saves your desktop as one, or draws one."),
             .init("keyboard", "Shortcuts",
                   "A shortcut is keys and one place: a box of a layout, or a preset. Switch one off to let its keys through to your apps for a while."),
             .init("doc.text", "The settings file",
@@ -93,7 +93,7 @@ enum MacsBoredHelp {
             ["Type ;sig", "Type your signature", "Only in Mail"],
             ["Mail opens", "Arrange the “Email” preset", "When a display is plugged in"],
             ["At 9:00", "Open Calendar, wait 2 seconds, then open Slack"],
-        ], footnote: "With nothing under Where and when, an action works everywhere, always. + Add on the Actions list makes one."),
+        ], footnote: "With nothing under Where and when, an action works everywhere, always. The + on the Actions list makes one."),
         topics: [
             .init("shippingbox", "Packs",
                   "Group actions into packs to switch them on or off together. An action can be in several packs, and runs while any of them is on."),
@@ -119,18 +119,18 @@ enum NetworkLimiterHelp {
         tagline: tagline,
         logo: HelpContent.symbolMark(AppFeature.network.symbol),
         title: AppFeature.network.title,
-        shape: .init("What a limit is made of", parts: [
+        shape: .init("What a rule is made of", parts: [
             .init("wifi", "Network",
-                  "Where it applies: a network you've added, or all of them. A listed network keeps its own limit even when all of them are limited."),
+                  "Where it applies: one network, or all of them. A network's own rule wins over one for all networks; if it has two, the one you added last wins."),
             .init("arrow.up.arrow.down", "Speeds",
                   "The fastest it may download and upload, in megabits a second (Mbps). 8 Mbps is 1 MB a second. Leave one empty for no limit that way."),
         ], examples: [
             ["At home", "5 Mbps down, 5 Mbps up"],
             ["On your phone's hotspot", "2 Mbps down, no upload limit"],
-        ], footnote: "The limit goes on when you join the network and comes off when you leave it. For no limits anywhere, use the switch at the top of its page."),
+        ], footnote: "Only one rule works at a time, marked Active. It goes on when you join the network and comes off when you leave it. For no limits anywhere, use the switch at the top of its page."),
         topics: [
             .init("plus", "Adding a network",
-                  "Join it, then click + Add. mac++ knows it again by its router, because macOS keeps Wi-Fi names from apps, so give it a name you'll recognise. The same router on a cable counts as the same network. If you change your router, add the network again."),
+                  "Join it, then click the + beside Rules and choose This network. It's listed under its Wi-Fi name if you allow Location, which macOS asks for before giving an app that name; or type a name of your own. mac++ knows the network again by its router, so the same router on a cable counts as the same network. If you change your router, add the network again."),
             .init("speedometer", "What's limited",
                   "Everything this Mac sends and receives on that network, added together: every app, VPNs, and copies to other devices in the house. Other devices aren't slowed."),
             .init("gearshape.2", "The helper",

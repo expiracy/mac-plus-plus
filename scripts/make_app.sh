@@ -30,6 +30,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocationWhenInUseUsageDescription</key><string>Network Limiter lists your networks by their Wi-Fi names, which macOS gives only to apps allowed to use Location. mac++ never reads where you are.</string>
   <key>NSHumanReadableCopyright</key><string>Copyright © 2026 James Gray. Licensed under the GNU AGPL v3 or later. Portions copyright © 2026 Vorssaint, licensed under the GNU GPL v3 or later.</string>
 </dict></plist>
 PLIST

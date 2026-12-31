@@ -36,6 +36,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_LSUIElement: YES            # menu-bar only, no Dock icon
         INFOPLIST_KEY_CFBundleDisplayName: "mac++"
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Network Limiter lists your networks by their Wi-Fi names, which macOS gives only to apps allowed to use Location. mac++ never reads where you are."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
